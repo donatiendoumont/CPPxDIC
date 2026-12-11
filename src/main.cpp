@@ -70,7 +70,9 @@ void print_usage(const char* prog_name) {
               << "                               With SLURM_ARRAY_TASK_ID set, the Nth data line selects\n"
               << "                               both subject and trial for this task. Optional columns\n"
               << "                               start,end,jump set that trial's frame window; empty =\n"
-              << "                               value from dic_params.txt.\n"
+              << "                               value from dic_params.txt. Optional column 6\n"
+              << "                               ref_trial = reference trial of that row\n"
+              << "                               (empty = ref_trial_id of dic_params.txt).\n"
               << "  Without SLURM_ARRAY_TASK_ID, --trials/--trials-file run the whole list and\n"
               << "  --subject-trial-csv runs every row (grouped per subject).\n\n"
               << "STAGE DECOMPOSITION (run sub-steps in separate processes; needs explicit trials):\n"
@@ -318,6 +320,11 @@ int main(int argc, char* argv[]) {
                                         "without SLURM_ARRAY_TASK_ID (trial " << row.trial
                                      << "); dic_params.txt window applies to all rows.";
                         }
+                        if (row.ref_trial) {
+                            LOG_WARN << "subject_trial CSV: per-row ref_trial ignored without "
+                                        "SLURM_ARRAY_TASK_ID (trial " << row.trial
+                                     << "); ref_trial_id of dic_params.txt applies to all rows.";
+                        }
                     }
                     subject_override = subj0;
                 }
@@ -354,6 +361,11 @@ int main(int argc, char* argv[]) {
         }
         if (reftrial_override >= 0) {
             config.overrideRefTrial(reftrial_override);
+        }
+        // Reference trial of the CSV row (column ref_trial): more specific than --reftrial.
+        if (csv_window.ref_trial) {
+            config.overrideRefTrial(*csv_window.ref_trial);
+            LOG_INFO << "Reference trial from CSV row: " << config.ref_trial_id;
         }
         if (run_override >= 0) {
             if (run_override < 1 || run_override > 99) {

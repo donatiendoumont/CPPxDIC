@@ -17,17 +17,19 @@
 #   ./frame_standard_complete.sh my.csv --mov 4+5         # movements 4 and 5 where mov is empty
 #
 # SOURCE CSV (never modified), columns read by header name:
-#   subject,trial[,mov][,idx_frame_start,idx_frame_end,frame_jump]
+#   subject,trial[,mov][,idx_frame_start,idx_frame_end,frame_jump][,ref_trial]
 #   - trial : 5 | 1:3 | 1:2:9 | [1,2,7,8] | [1:3,7]  -> expanded to one row per trial
 #   - mov   : MovNo of the protocol to keep: 4 | 3+4+5 | 3:5  (aliases of the header: mvt,
 #             movement). The window goes from the first frame of the earliest movement to the
 #             last frame of the latest one. Empty cell = --mov (error if there is none).
 #             (Renamed from `phase` on 2026-12-11; a `phase` header is refused.)
 #   - frame_jump : copied as is to the staged CSV
+#   - ref_trial  : optional reference trial of the row (empty = ref_trial_id of dic_params.txt),
+#                  copied as is to the staged CSV (6th column, only when the source has it)
 # The video holds the movements with TrigCam = 1; frames = floor(NrOfCycles * FpsCam / 1e3) per
 # movement, consecutive and 1-based (see the docstring of frame_standard_complete.py).
 # The result goes to <csv>_staged.csv (next to the source) and contains ONLY the index
-# columns: subject,trial,idx_frame_start,idx_frame_end,frame_jump. Cells idx_frame_start/end
+# columns: subject,trial,idx_frame_start,idx_frame_end,frame_jump[,ref_trial]. Cells idx_frame_start/end
 # already filled in the source are kept as typed (--force overwrites). --expand-only does only
 # the trial expansion (no protocol read, mov column kept).
 #
@@ -41,6 +43,7 @@
 # 2026-11-18  created from frame_rolling_complete_csv.sh (movement numbers instead of phase names)
 # 2026-12-11  column `phase` renamed `mov`, option --phase renamed --mov
 # 2026-12-11  frame_rolling_complete_csv.sh removed; the rolling project uses this script
+# 2026-12-11  optional column ref_trial (reference trial per row), copied to the staged CSV
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

@@ -1,7 +1,7 @@
 #!/bin/bash
 # =============================================================================
 # submit_csv.sh - prepare the trial CSV and give you the two values your sbatch line needs:
-#   CSV = absolute path of the staged CSV   (subject,trial,idx_frame_start,idx_frame_end,frame_jump)
+#   CSV = absolute path of the staged CSV   (subject,trial,idx_frame_start,idx_frame_end,frame_jump[,ref_trial])
 #   N   = number of data rows = number of array tasks
 #   RUN_ID = the run number given with --run (exported; the sbatch passes it to cppxdic --run)
 # Resources (--cpus-per-task, --mem, --time) stay on YOUR sbatch line.
@@ -40,6 +40,7 @@
 #             be set (by the project.env of the project)
 # 2026-12-11  --run <NN> (required): RUN_ID exported, trace of CSV + configs in each run<NN>/;
 #             --phase renamed --mov (frame scripts)
+# 2026-12-11  staged CSV may hold a 6th column ref_trial (reference trial per row, read by cppxdic)
 # =============================================================================
 
 # Sourced or executed? (no `set -e` here: it must not close the user's shell)

@@ -24,7 +24,7 @@ The same 5 steps apply to both projects; only the `project.env` and the subject 
 
 (subjects: DD4_rolling, NC_rolling for `rolling`; NC_osc for `osc`. The `glass` material of NC_osc is to be confirmed. Since 18/11/2026, `stage_videos.sh` accepts the 91 videos of NC_osc.)
 
-3 - reference files: `REF_MASK_<ref trial>_fr<NNNN>_pair<k>.mat` and `REF_SEED_<ref trial>_fr<NNNN>_pair<k>.mat` must be in `$OUTPUT_DIR/<subject>/glass/` (like `analysis/slip_and_roll_rolling/DD4_rolling/glass/`). `fr<NNNN>` = the frame of the reference trial on which the ROI and seed were drawn (4 digits); the program matches it to the first frame of each trial (control image `check_match_ref_pair<k>.png`).
+3 - reference files: `REF_MASK_<ref trial>_fr<NNNN>_pair<k>.mat` and `REF_SEED_<ref trial>_fr<NNNN>_pair<k>.mat` must be in `$OUTPUT_DIR/<subject>/glass/` (like `analysis/slip_and_roll_rolling/DD4_rolling/glass/`). `fr<NNNN>` = the frame of the reference trial on which the ROI and seed were drawn (4 digits); the program matches it to the first frame of each trial (control image `check_match_ref_pair<k>.png`). The reference trial is `ref_trial_id` of `dic_params.txt`, or the `ref_trial` column of the CSV row (step 4).
 
 4 - create the source CSV (no script creates it; it is never modified): copy the project template (`template_rolling.csv` or `template_osc.csv`, one header line and examples) to `subject_trial.csv` in the project folder, then edit the copy. Each project has its own folder, hence the same CSV name.
 
@@ -40,6 +40,7 @@ Columns (one line per trial or group of trials):
 - `mov` (called `phase` before 2026-12-11; an old `phase` header is refused): movement numbers of the protocol (`MovNo`): `4`, `3+4`, `3:5`. Rolling: `3` = loading, `4` = slide, `5` = relax, `6` = unloading, so `4+5` = slide + relax and `3:6` = all (the names are no longer accepted since 2026-12-11). Osc = movement numbers of the protocol (`4`, `3+4`, `3:5`) or `osc` (the movement with Relative = 2); empty = `osc`.
 - `nbr_osc` (osc only): number of oscillations kept; empty = all. A number smaller than `Nosc` requires `osc` to be the last movement of the window (`osc` or `3+osc`, not `osc+5`).
 - `frame_jump`: 1 = every image, 2 = every other image; empty = value of `dic_params.txt`.
+- `ref_trial` (optional): reference trial of the row, i.e. the trial whose `REF_MASK`/`REF_SEED` files are matched to this trial (its REF files must exist for every pair processed); empty or no column = `ref_trial_id` of `dic_params.txt`. Example: `subject,trial,mov,ref_trial,frame_jump` / `DD4_rolling,5:10,4+5,5,1`. It is copied to the staged CSV (6th column).
 
 5 - stage the frames: the script reads this CSV, the protocol copied at step 2 and the project script (`$FRAME_SCRIPT`), then WRITES `subject_trial_staged.csv` (next to the source) and sets `$CSV` and `$N`. The CSV must always be given explicitly (no default CSV):
 

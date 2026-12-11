@@ -29,6 +29,8 @@ dic_path = /output
 # ---- 2. Subject / experiment ------------------------------------------------
 subject_id = S09
 material_id = 1
+# ref_trial_id: reference trial (its REF_MASK/REF_SEED files are used); the optional CSV column
+#   ref_trial overrides it for one row.
 ref_trial_id = 1
 frictional_conditions = glass,coating,coating_oil
 nfcond_set = 5

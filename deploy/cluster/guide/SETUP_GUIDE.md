@@ -213,7 +213,7 @@ Principle: the ROI mask and the seed point of each camera pair come from your MA
 $OUTPUT_DIR/<subject>/glass/
 ```
 
-- `<trial>` is the **reference trial** (the trial on which you drew the mask and the seed), written in the file name with 3 digits (`001`).
+- `<trial>` is the **reference trial** (the trial on which you drew the mask and the seed), written in the file name with 3 digits (`001`). By default it is `ref_trial_id` of `dic_params.txt`; the optional CSV column `ref_trial` chooses it per row ([C3](#c3-write-the-trial-list)). You can keep REF files of several reference trials in the folder: each row uses those of its own reference trial.
 - `pair<k>` is the **camera pair number** (`pair1`, `pair3`, ...): one mask and one seed per pair.
 - `fr<NNNN>` is the **frame of the reference trial on which you drew** the mask and the seed, with 4 digits (`fr0016` = frame 16). See [Reference frame of the ROI](#reference-frame-of-the-roi) below.
 - One `REF_MASK` and one `REF_SEED` per (reference trial, pair), with the **same frame**. Two `REF_MASK` files for the same pair (two different frames) stop the job with an error that lists them.
@@ -235,6 +235,8 @@ The program tracks each trial from its own first frame (`idx_frame_start`, from 
 
 - **same trial and same frame** (the trial is the reference trial and its first frame is `fr<NNNN>`): the ROI and the seed are used as they are;
 - **otherwise**: the program first matches the reference image (reference trial, frame `fr<NNNN>`, first view of the pair) to the first image of the current trial with ncorr, and moves the ROI and the seed with that displacement. It then writes `check_match_ref_pair<k>.png` in the results folder (reference image with its ROI on the left, first image of the trial with the moved ROI on the right): open it to check that the ROI sits on the same skin area. If this matching fails, the pair stops with an error; the program never falls back to the ROI that was not moved.
+
+The reference trial is `ref_trial_id` of `dic_params.txt`, or the `ref_trial` column of the CSV row when it is filled (the log then shows `Reference trial from CSV row: <n>`). If the REF files of that trial are missing for a pair, that pair stops with an error.
 
 The log shows both frames on the `REF files:` line, for example `(fr_ref=16, trial 003 fr_cur=40) -> REF frame matched to the current trial`.
 
@@ -363,6 +365,7 @@ my_subject,"[5,7]",3+4,2
 | `trial` | `5`, `1:3` (range), or `"[1,2,7]"` (list, **between quotes**) ; one row per trial is generated |
 | `mov` | the movement number(s) of the protocol to keep: `4`, `3+4`, `3:5` (this column was called `phase` before 2026-12-11; a CSV with a `phase` header is refused: rename it `mov`) |
 | `frame_jump` | `1` = every image, `2` = one image out of two; empty = value of `dic_params.txt` |
+| `ref_trial` (optional) | the **reference trial** of the row: the trial whose `REF_MASK`/`REF_SEED` files are used for this row (see [Reference frame of the ROI](#reference-frame-of-the-roi)); empty or no column = `ref_trial_id` of `dic_params.txt`. Example: `my_subject,5:10,4,5,1` with the header `subject,trial,mov,ref_trial,frame_jump` |
 
 Every column, the movement numbers of the rolling protocol and the oscillation options are described in [useful_bash_line_command_en.md](useful_bash_line_command_en.md) (section "CSV columns").
 
@@ -517,6 +520,27 @@ Principle: parameters live in **your project folder**, not in the image: edit, s
 | seed acceptance gate during tracking | `cutoff_max_corrcoef` in `ncorr_params.txt` | raise it if a seed is refused ("could not seed") |
 
 **Important**: when you change a parameter, rerun with a **new run number** (`submit_csv.sh ... --run <NN+1>`), so the results go to a new `run<NN>/` folder. If you rerun into a `run<NN>/<trial>/` folder that already has results, the previous `ncorr*_pair<k>.bin` files are reloaded silently and your change has no effect (delete that trial folder first; ask before deleting anything you are unsure about).
+
+### Camera pairs: `mirrored_cam_order` and `mirrored_pairs`
+
+Each of the 4 cameras sees the finger twice through the mirrors: its image is split into a left half and a right half, which gives 8 **views**. A **stereo pair** correlates two neighbouring views, so there are 7 pairs. Two keys of `dic_params.txt` act on this geometry:
+
+- `mirrored_cam_order` (default `2,1,4,3`): which physical camera provides views 1-2, 3-4, 5-6 and 7-8. View 1 = left half of the first camera listed, view 2 = its right half, view 3 = left half of the second camera listed, and so on. Check it for your rig.
+- `mirrored_pairs` (for example `1,3,5,7`): which pairs are processed. A pair without its `REF_MASK`/`REF_SEED` files fails alone.
+
+The views of each pair are **fixed in the code** (`resolveViewPair` in `src/xdic/mirrored/mirrored_mode.cpp`, a direct port of the MATLAB `get_cam_view_stereopair_param.m` and `camera_info_from_view.m`); no parameter changes them. The **reference view** (view 1 of the pair) is the one on which the ROI and the seed are drawn (`REF_*` files) and tracked first; it also comes first in the result name `myDIC2DpairResults_C_<ref>_C_<other>`.
+
+| Pair | Reference view | Second view | Cameras (default `cam_order` 2,1,4,3) |
+|---|---|---|---|
+| 1 | 1 | 2 | camera 2 left / camera 2 right (same camera) |
+| 2 | 2 | 3 | camera 2 right / camera 1 left |
+| 3 | 3 | 4 | camera 1 left / camera 1 right (same camera) |
+| 4 | 4 | 5 | camera 1 right / camera 4 left |
+| 5 | **6** | 5 | camera 4 right / camera 4 left (same camera) |
+| 6 | **7** | 6 | camera 3 left / camera 4 right |
+| 7 | **8** | 7 | camera 3 right / camera 3 left (same camera) |
+
+For pairs 5 to 7 the reference is the view with the **higher** number. The reason is not documented in the MATLAB or C++ code (unverified hypothesis: to keep the same left/right orientation of the pair, or to follow the calibration, `stepC_stereovision_calibration.m` using the same functions). Changing the reference view of a pair is not possible from `dic_params.txt`: it would need a code change, REF files drawn on the other view, and a check that the 3D reconstruction accepts the swapped order.
 
 More in the commented parameter files and in [deploy/cluster/mirrored/README.md](https://github.com/donatiendoumont/CPPxDIC/blob/feat/csv-trials-mirrored-pairs/deploy/cluster/mirrored/README.md). Command-line tricks (monitoring, memory, cancelling jobs, other staging options) are in [useful_bash_line_command_en.md](useful_bash_line_command_en.md) (English translation of the French original).
 

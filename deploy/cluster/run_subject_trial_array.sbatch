@@ -8,7 +8,9 @@
 # setting both the subject and the trial for that task. cppxdic does the row
 # selection internally from SLURM_ARRAY_TASK_ID.
 #
-# CSV FORMAT: subject,trial[,start,end,jump]  (plain text, no quotes, one trial per row)
+# CSV FORMAT: subject,trial[,start,end,jump[,ref_trial]]  (plain text, no quotes, one trial per row)
+#   Optional column 6 (ref_trial, since 2026-12-11) = reference trial of that row (its REF_MASK/
+#   REF_SEED files are used); empty or missing = ref_trial_id of dic_params.txt.
 #   Optional columns 3-5 set the frame window of THAT trial (start >= 1, end >= start,
 #   end = 0 -> end of video, jump >= 1). An empty or missing field keeps the value of
 #   dic_params.txt (idx_frame_start / idx_frame_end / frame_jump), which therefore

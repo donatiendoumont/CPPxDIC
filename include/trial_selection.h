@@ -30,6 +30,9 @@ namespace cppxdic {
  *   start: first frame, 1-based (>= 1)
  *   end:   last frame (>= start); 0 = up to the end of the video
  *   jump:  step between frames (>= 1)
+ * Optional column 6 (ref_trial, since 2026-12-11): reference trial of that row, i.e. the
+ * trial whose REF_MASK/REF_SEED files are matched to this trial; empty = ref_trial_id of
+ * dic_params.txt.
  */
 struct SubjectTrial {
     std::string subject;
@@ -37,6 +40,7 @@ struct SubjectTrial {
     std::optional<int> start;
     std::optional<int> end;
     std::optional<int> jump;
+    std::optional<int> ref_trial;
 
     bool hasWindow() const { return start || end || jump; }
 };
@@ -109,11 +113,12 @@ inline std::optional<int> parseOptionalInt(const std::string& field, const std::
 }
 
 /**
- * Read subject_trial.csv (header "subject,trial[,start,end,jump]") into rows,
+ * Read subject_trial.csv (header "subject,trial[,start,end,jump[,ref_trial]]") into rows,
  * skipping the header line and any blank/comment lines. Each data line must
  * contain at least two comma-separated fields: subject, trial. Optional columns
  * 3-5 (start, end, jump) select the frame window of that trial; leave a field
- * empty to keep the dic_params.txt value. Columns are positional; the header
+ * empty to keep the dic_params.txt value. Optional column 6 (ref_trial) sets the
+ * reference trial of that row (empty = ref_trial_id). Columns are positional; the header
  * names are not interpreted. No quote handling: save the CSV as plain text.
  */
 inline std::vector<SubjectTrial> readSubjectTrialCsv(const std::string& path) {
@@ -136,7 +141,7 @@ inline std::vector<SubjectTrial> readSubjectTrialCsv(const std::string& path) {
             if (lower.rfind("subject", 0) == 0) continue;
         }
         std::stringstream ss(t);
-        std::string subj, trial_str, start_str, end_str, jump_str;
+        std::string subj, trial_str, start_str, end_str, jump_str, ref_str;
         if (!std::getline(ss, subj, ',')) continue;
         if (!std::getline(ss, trial_str, ',')) {
             throw std::runtime_error("Malformed line in " + path + ": " + line);
@@ -144,17 +149,22 @@ inline std::vector<SubjectTrial> readSubjectTrialCsv(const std::string& path) {
         std::getline(ss, start_str, ',');  // optional: missing field -> empty string
         std::getline(ss, end_str, ',');
         std::getline(ss, jump_str, ',');
+        std::getline(ss, ref_str, ',');
         SubjectTrial row;
         row.subject = trim(subj);
         row.trial = std::stoi(trim(trial_str));
         row.start = parseOptionalInt(start_str, "start", line);
         row.end = parseOptionalInt(end_str, "end", line);
         row.jump = parseOptionalInt(jump_str, "jump", line);
+        row.ref_trial = parseOptionalInt(ref_str, "ref_trial", line);
         if (row.start && *row.start < 1) {
             throw std::runtime_error("start must be >= 1 in line: " + line);
         }
         if (row.jump && *row.jump < 1) {
             throw std::runtime_error("jump must be >= 1 in line: " + line);
+        }
+        if (row.ref_trial && *row.ref_trial < 1) {
+            throw std::runtime_error("ref_trial must be >= 1 in line: " + line);
         }
         if (row.end && *row.end < 0) {
             throw std::runtime_error("end must be >= 0 (0 = end of video) in line: " + line);

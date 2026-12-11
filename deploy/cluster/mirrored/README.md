@@ -42,7 +42,8 @@ staged CSV. The movements to track are in the CSV column `mov` (called `phase` b
 
 Reference files, at material level and shared by all runs: `REF_MASK_<ref trial>_fr<NNNN>_pair<k>.mat` and
 `REF_SEED_<ref trial>_fr<NNNN>_pair<k>.mat`, `fr<NNNN>` = frame of the reference trial on which the ROI and seed
-were drawn. When the current trial or its first frame differs, the REF image is matched to the first image of the
+were drawn. The reference trial is `ref_trial_id` of `dic_params.txt`, or the optional CSV column `ref_trial` of
+the row (one reference trial per row). When the current trial or its first frame differs, the REF image is matched to the first image of the
 trial (ncorr) and the ROI/seed are moved; control image `check_match_ref_pair<k>.png`. A failed matching stops
 the pair with an error (no silent fallback).
 

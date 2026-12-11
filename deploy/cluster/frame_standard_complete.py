@@ -7,11 +7,14 @@ CSV that lists subjects, trials and the protocol MOVEMENT NUMBERS to track: only
 removed; rolling: loading = 3, slide = 4, relax = 5, unloading = 6, so slide+relax = 4+5).
 
 SOURCE CSV (never modified). Columns are recognised by their header name, in any order:
-    subject, trial, mov, idx_frame_start, idx_frame_end, frame_jump
-(aliases of `mov`: mvt, movement, movements; of the others: start / end / jump).
+    subject, trial, mov, idx_frame_start, idx_frame_end, frame_jump, ref_trial
+(aliases of `mov`: mvt, movement, movements; of the others: start / end / jump / reftrial).
+ref_trial (optional): reference trial of the row, i.e. the trial whose REF_MASK/REF_SEED files
+are matched to this trial; empty = ref_trial_id of dic_params.txt. It is copied as is to the
+staged CSV (one value per row, also after the expansion of a trial group).
 The former column name `phase` is refused (renamed `mov` on 2026-12-11).
 Only subject, trial and (here or in --mov) the movements are required. Without a header line
-the order is subject,trial,idx_frame_start,idx_frame_end,frame_jump.
+the order is subject,trial,idx_frame_start,idx_frame_end,frame_jump,ref_trial.
 
 STEP 1 - expand the trial column (one row per trial). The cell may be:
       5            a single trial
@@ -40,7 +43,8 @@ STEP 2 - frame window of each (subject, trial) from the protocol .tsv of the sub
   A movement with TrigCam != 1 is not in the video: asking for it is an error.
 
 OUTPUT (the staged CSV) contains ONLY the index columns, ready for cppxdic:
-    subject,trial,idx_frame_start,idx_frame_end,frame_jump
+    subject,trial,idx_frame_start,idx_frame_end,frame_jump[,ref_trial]
+(ref_trial only when the source CSV has that column; cppxdic reads it as column 6).
 Frames are 1-based. frame_jump is never computed: it is copied from the `frame_jump` column of
 the source CSV (an empty cell = the dic_params.txt value). Cells idx_frame_start/idx_frame_end
 already filled in the source are kept as typed; --force overwrites them. The result goes to
@@ -54,6 +58,7 @@ Protocol folder searched per subject (change with --protocol-dir-template or --p
 CHANGELOG
 2026-11-18  created from frame_rolling_complete_csv.py: movement numbers instead of phase names,
             recorded movements = TrigCam 1, shared pipeline reused by the oscillation script
+2026-12-11  optional column ref_trial (reference trial per row), copied to the staged CSV
 2026-12-11  frame_rolling_complete_csv.py removed: the rolling project uses this script (4+5 =
             slide+relax, same windows)
 2026-12-11  column `phase` renamed `mov` and option --phase renamed --mov (no "phase" any more);
@@ -76,8 +81,9 @@ COLUMN_ALIASES = {"subject": "subject", "trial": "trial",
                   "mov": "mov", "mvt": "mov", "movement": "mov", "movements": "mov",
                   "idx_frame_start": "start", "start": "start",
                   "idx_frame_end": "end", "end": "end",
-                  "frame_jump": "jump", "jump": "jump"}
-POSITIONAL = ["subject", "trial", "start", "end", "jump"]
+                  "frame_jump": "jump", "jump": "jump",
+                  "ref_trial": "ref", "reftrial": "ref"}
+POSITIONAL = ["subject", "trial", "start", "end", "jump", "ref"]
 RENAMED_COLUMNS = {"phase": "mov", "phases": "mov"}  # old header -> new header (2026-12-11)
 BASE_PROTOCOL_COLUMNS = ["TrialNo", "MovNo", "NrOfCycles", "FpsCam", "NbFrCam", "TrigCam"]
 
@@ -371,6 +377,12 @@ def run_pipeline(args, ap, window_fn, protocol_columns, extra_cols=()):
     if not rows:
         sys.exit(f"ERROR: no data rows in {args.csv}")
     has_mov = "mov" in cols
+    has_ref = "ref" in cols
+    for r in rows:
+        if r["ref"] and not (r["ref"].isdigit() and int(r["ref"]) >= 1):
+            sys.exit(f"ERROR: ref_trial must be an integer >= 1 (got '{r['ref']}' for "
+                     f"{r['subject']},{r['trial']}); nothing written.")
+    ref_head, ref_key = (["ref_trial"], ["ref"]) if has_ref else ([], [])
 
     # ---- step 1: one row per trial
     try:
@@ -382,9 +394,9 @@ def run_pipeline(args, ap, window_fn, protocol_columns, extra_cols=()):
     if args.expand_only:
         keep_extra = [c for c in extra_cols if c in cols]
         names = ["subject", "trial"] + (["mov"] if has_mov else []) + keep_extra + \
-                ["start", "end", "jump"]
+                ["start", "end", "jump"] + ref_key
         heads = ["subject", "trial"] + (["mov"] if has_mov else []) + keep_extra + \
-                ["idx_frame_start", "idx_frame_end", "frame_jump"]
+                ["idx_frame_start", "idx_frame_end", "frame_jump"] + ref_head
         for r in rows:
             print("  " + ",".join(r[k] for k in names[:2 + (1 if has_mov else 0) + len(keep_extra)]))
         write_csv(args, heads, [[r[k] for k in names] for r in rows])
@@ -432,14 +444,17 @@ def run_pipeline(args, ap, window_fn, protocol_columns, extra_cols=()):
             detail = ("  (frames: " + " ".join(f"mov{s['mov']}={s['n']}" for s in lay["seq"]) +
                       f"; total={lay['total']} NbFrCam={lay['nfr_vid']} fps={lay['fps']:g})")
         summary.append(f"  {subject},{trial} [{label}]: start={r['start']} end={r['end']} "
-                       f"jump={r['jump'] or '(dic_params)'}{note}{detail}")
-        table.append([subject, str(trial), r["start"], r["end"], r["jump"]])
+                       f"jump={r['jump'] or '(dic_params)'}"
+                       + (f" ref_trial={r['ref'] or '(dic_params)'}" if has_ref else "")
+                       + f"{note}{detail}")
+        table.append([subject, str(trial), r["start"], r["end"], r["jump"]]
+                     + [r[k] for k in ref_key])
 
     print(f"Step 2: protocol-based windows for {len(rows)} row(s):")
     print("\n".join(summary))
     if problems:
         sys.exit(f"ERROR: {problems} row(s) could not be computed; nothing written.")
-    write_csv(args, OUT_HEADER, table)
+    write_csv(args, OUT_HEADER + ref_head, table)
 
 
 def main():
