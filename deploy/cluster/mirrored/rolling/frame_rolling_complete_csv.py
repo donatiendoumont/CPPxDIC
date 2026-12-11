@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
 frame_rolling_complete_csv.py - build a staged subject_trial CSV (frame indices only) from a
-source CSV that lists subjects, trials and the phase(s) to track.
+source CSV that lists subjects, trials and the movement(s) to track.
 
 SOURCE CSV (never modified). Columns are recognised by their header name, in any order:
-    subject, trial, phase, idx_frame_start, idx_frame_end, frame_jump
+    subject, trial, mov, idx_frame_start, idx_frame_end, frame_jump
 (aliases: start / end / jump). Only subject and trial are required. Without a header line the
 order is subject,trial,idx_frame_start,idx_frame_end,frame_jump.
 
@@ -21,14 +21,14 @@ STEP 1 - expand the trial column (one row per trial). The cell may be:
 STEP 2 - frame window of each (subject, trial) from the protocol .tsv of the subject, the
 same way as the Matlab script get_protocol_frame_rolling:
 
-    N_phase = floor(NrOfCycles[mov_phase] * FpsCam / 1e3)        (NrOfCycles = duration, ms)
+    N_mov = floor(NrOfCycles[mov] * FpsCam / 1e3)        (NrOfCycles = duration, ms)
     frames  = loading 1..N_loading, then slide, then relax, then unloading (consecutive)
 
-  The `phase` cell chooses the phase(s): loading, slide (or sliding), relax, unloading, or a
+  The `mov` cell chooses the movement(s): loading, slide (or sliding), relax, unloading, or a
   combination joined with '+', e.g. `slide+relax` (the default when the cell is empty, or
-  --phase). A combination covers the first frame of the earliest phase to the last frame of
-  the latest one; non-adjacent phases (e.g. loading+relax) include the phases between them
-  and are reported with a warning. `all` = the four phases.
+  --mov). A combination covers the first frame of the earliest movement to the last frame of
+  the latest one; non-adjacent movements (e.g. loading+relax) include the movements between them
+  and are reported with a warning. `all` = the four movements.
 
 OUTPUT (the staged CSV) contains ONLY the index columns, ready for cppxdic:
     subject,trial,idx_frame_start,idx_frame_end,frame_jump
@@ -36,7 +36,7 @@ Frames are 1-based. frame_jump is never computed: it is copied from the `frame_j
 the source CSV (an empty cell = the dic_params.txt value). Cells idx_frame_start/idx_frame_end
 already filled in the source are kept as typed; --force overwrites them. The result goes to <csv>_staged.csv next to the source, or to
 --output; the source CSV is never modified (unless --in-place, after a backup). With
---expand-only only step 1 is done (no protocol read; the phase column is kept).
+--expand-only only step 1 is done (no protocol read; the mov column is kept).
 Standard library only.
 
 CHANGELOG
@@ -46,6 +46,8 @@ CHANGELOG
 2026-11-17  `phase` column (loading/slide/relax/unloading and combinations); columns read by
             header name; staged CSV keeps only the index columns
 2026-11-17  --jump removed: frame_jump is set in the source CSV (empty = dic_params.txt)
+2026-12-11  column `phase` renamed `mov` and --phase renamed --mov (no "phase" any more); the
+            named movements (loading, slide, relax, unloading) are unchanged
 """
 
 import argparse
@@ -63,16 +65,18 @@ OUT_HEADER = ["subject", "trial", "idx_frame_start", "idx_frame_end", "frame_jum
 # Row numbers (1-based, within the rows of one trial) of each movement, as in the Matlab script.
 MOV = {"loading": 3, "slide": 4, "relax": 5, "unloading": 6}
 ORDER = ["loading", "slide", "relax", "unloading"]
-PHASE_ALIASES = {"loading": "loading", "load": "loading",
+MOV_ALIASES = {"loading": "loading", "load": "loading",
                  "slide": "slide", "sliding": "slide",
                  "relax": "relax", "relaxation": "relax",
                  "unloading": "unloading", "unload": "unloading"}
 
-COLUMN_ALIASES = {"subject": "subject", "trial": "trial", "phase": "phase", "phases": "phase",
+COLUMN_ALIASES = {"subject": "subject", "trial": "trial", "mov": "mov", "movement": "mov",
+                  "movements": "mov",
                   "idx_frame_start": "start", "start": "start",
                   "idx_frame_end": "end", "end": "end",
                   "frame_jump": "jump", "jump": "jump"}
 POSITIONAL = ["subject", "trial", "start", "end", "jump"]
+RENAMED_COLUMNS = {"phase": "mov", "phases": "mov"}  # old header -> new header (2026-12-11)
 
 
 # --------------------------------------------------------------------------- step 1: trials
@@ -123,21 +127,21 @@ def expand_rows(rows):
     return new, n_exp
 
 
-# --------------------------------------------------------------------------- phases
-def parse_phases(cell, default):
+# --------------------------------------------------------------------------- movements
+def parse_movements(cell, default):
     """'slide+relax' -> ['slide','relax'] (canonical order); '' -> default; 'all' -> all four."""
     s = (cell or "").strip().lower() or default.strip().lower()
     tokens = [t for t in re.split(r"[+/|&,;\s]+", s) if t]
     if not tokens:
-        raise ValueError("empty phase")
+        raise ValueError("empty movement")
     chosen = set()
     for t in tokens:
         if t == "all":
             chosen.update(ORDER)
-        elif t in PHASE_ALIASES:
-            chosen.add(PHASE_ALIASES[t])
+        elif t in MOV_ALIASES:
+            chosen.add(MOV_ALIASES[t])
         else:
-            raise ValueError(f"unknown phase '{t}' (use loading, slide, relax, unloading, "
+            raise ValueError(f"unknown movement '{t}' (use loading, slide, relax, unloading, "
                              "joined with '+', or all)")
     return [p for p in ORDER if p in chosen]
 
@@ -170,8 +174,8 @@ def read_protocol(path):
     return rows
 
 
-def trial_window(rows, trial, phases):
-    """Frame window of the chosen phase(s) of one trial. Mirrors the Matlab script."""
+def trial_window(rows, trial, movements):
+    """Frame window of the chosen movement(s) of one trial. Mirrors the Matlab script."""
     tr = [r for r in rows if r["TrialNo"] != "" and int(float(r["TrialNo"])) == trial]
     if len(tr) < MOV["unloading"]:
         raise RuntimeError(
@@ -184,24 +188,24 @@ def trial_window(rows, trial, phases):
 
     n = {p: int(math.floor(dur[MOV[p] - 1] * fps / 1e3)) for p in ORDER}
     ranges, last = {}, 0
-    for p in ORDER:  # consecutive phases, like idx_fr_* in the Matlab script
+    for p in ORDER:  # consecutive movements, like idx_fr_* in the Matlab script
         ranges[p] = (last + 1, last + n[p])
         last += n[p]
 
-    empty = [p for p in phases if n[p] <= 0]
+    empty = [p for p in movements if n[p] <= 0]
     if empty:
-        raise RuntimeError(f"trial {trial}: phase {'+'.join(empty)} has 0 frames "
+        raise RuntimeError(f"trial {trial}: movement {'+'.join(empty)} has 0 frames "
                            f"(duration x fps too small)")
-    idx = [ORDER.index(p) for p in phases]
+    idx = [ORDER.index(p) for p in movements]
     gap = idx != list(range(min(idx), max(idx) + 1))
-    return {"start": min(ranges[p][0] for p in phases),
-            "end": max(ranges[p][1] for p in phases),
+    return {"start": min(ranges[p][0] for p in movements),
+            "end": max(ranges[p][1] for p in movements),
             "n": n, "fps": fps, "nfr_vid": nfr_vid, "gap": gap}
 
 
 # --------------------------------------------------------------------------- csv io
 def read_csv(path):
-    """Read the source CSV. Returns (rows as dicts, has_phase_column)."""
+    """Read the source CSV. Returns (rows as dicts, has_mov_column)."""
     with open(path, newline="", encoding="utf-8-sig") as f:
         lines = [ln for ln in csv.reader(f)]
     names, rows, unknown = None, [], []
@@ -213,6 +217,10 @@ def read_csv(path):
         if names is None:
             if ln[0].strip().lower().startswith("subject"):
                 raw = [c.strip() for c in ln]
+                old = [c for c in raw if c.lower() in RENAMED_COLUMNS]
+                if old:
+                    sys.exit(f"ERROR: column '{old[0]}' of {path} was renamed "
+                             f"'{RENAMED_COLUMNS[old[0].lower()]}': rename it in the header line")
                 names = [COLUMN_ALIASES.get(c.lower()) for c in raw]
                 unknown = [c for c, nm in zip(raw, names) if nm is None and c]
                 if "subject" not in names or "trial" not in names:
@@ -227,7 +235,7 @@ def read_csv(path):
                 if "]" in ln[j]:
                     ln = ln[:ti] + [",".join(ln[ti:j + 1])] + ln[j + 1:]
                     break
-        row = {k: "" for k in POSITIONAL + ["phase"]}
+        row = {k: "" for k in POSITIONAL + ["mov"]}
         for nm, cell in zip(names, ln):
             if nm:
                 row[nm] = cell.strip()
@@ -236,7 +244,7 @@ def read_csv(path):
         rows.append(row)
     if unknown:
         print(f"Note: ignored column(s) of the source CSV: {', '.join(unknown)}")
-    return rows, bool(names) and "phase" in names
+    return rows, bool(names) and "mov" in names
 
 
 def staged_path(args):
@@ -285,32 +293,36 @@ def main():
     ap.add_argument("--material", default="glass",
                     help="value of {material} in the template (default: %(default)s)")
     ap.add_argument("--protocol-file", help="explicit .tsv, used for every subject")
-    ap.add_argument("--phase", default="slide+relax",
-                    help="phase(s) for rows whose phase cell is empty or absent "
+    ap.add_argument("--mov", default="slide+relax",
+                    help="movement(s) for rows whose mov cell is empty or absent "
                          "(default: %(default)s)")
     ap.add_argument("--force", action="store_true",
                     help="overwrite idx_frame_start/idx_frame_end cells that are already filled "
                          "(frame_jump is never computed: it is copied from the source CSV)")
     ap.add_argument("--expand-only", action="store_true",
                     help="only expand trial ranges/lists into one row per trial "
-                         "(no protocol is read; the phase column is kept)")
+                         "(no protocol is read; the mov column is kept)")
     ap.add_argument("--output", help="write here (default: <csv>_staged.csv; the source "
                                      "CSV is never modified)")
     ap.add_argument("--in-place", action="store_true",
                     help="rewrite the source CSV itself (after a .bak backup)")
     ap.add_argument("--dry-run", action="store_true", help="print the result, write nothing")
     ap.add_argument("--verbose", action="store_true",
-                    help="also print the frames of each phase and the fps")
+                    help="also print the frames of each movement and the fps")
+    # renamed --mov on 2026-12-11; kept only to print a clear message
+    ap.add_argument("--phase", dest="old_phase_option", help=argparse.SUPPRESS)
     args = ap.parse_args()
+    if args.old_phase_option is not None:
+        ap.error("--phase was renamed --mov: use --mov " + args.old_phase_option)
 
     if not args.expand_only and not args.protocol_file and not args.data_root:
         ap.error("give --data-root (or $DATA_ROOT), or --protocol-file, or use --expand-only")
     try:
-        parse_phases("", args.phase)
+        parse_movements("", args.mov)
     except ValueError as e:
-        ap.error(f"--phase: {e}")
+        ap.error(f"--mov: {e}")
 
-    rows, has_phase = read_csv(args.csv)
+    rows, has_mov = read_csv(args.csv)
     if not rows:
         sys.exit(f"ERROR: no data rows in {args.csv}")
 
@@ -322,35 +334,35 @@ def main():
     print(f"Step 1: {len(rows)} (subject, trial) row(s) after expansion"
           f" ({n_exp} trial cell(s) expanded).")
     if args.expand_only:
-        cols = ["subject", "trial"] + (["phase"] if has_phase else []) + \
+        cols = ["subject", "trial"] + (["mov"] if has_mov else []) + \
                ["idx_frame_start", "idx_frame_end", "frame_jump"]
-        keys = ["subject", "trial"] + (["phase"] if has_phase else []) + ["start", "end", "jump"]
+        keys = ["subject", "trial"] + (["mov"] if has_mov else []) + ["start", "end", "jump"]
         for r in rows:
-            print(f"  {r['subject']},{r['trial']}" + (f",{r['phase']}" if has_phase else ""))
+            print(f"  {r['subject']},{r['trial']}" + (f",{r['mov']}" if has_mov else ""))
         write_csv(args, cols, [[r[k] for k in keys] for r in rows])
         return
 
-    # ---- step 2: frame window of the chosen phase(s) from the protocol
+    # ---- step 2: frame window of the chosen movement(s) from the protocol
     cache, problems, summary, table = {}, 0, [], []
     for r in rows:
         subject = r["subject"]
         try:
             trial = int(r["trial"])
-            phases = parse_phases(r["phase"], args.phase)
+            movements = parse_movements(r["mov"], args.mov)
             if subject not in cache:
                 pf = find_protocol_file(args, subject)
                 cache[subject] = (pf, read_protocol(pf))
             pf, proto = cache[subject]
-            w = trial_window(proto, trial, phases)
+            w = trial_window(proto, trial, movements)
         except Exception as e:  # keep going: report every problem at the end
             problems += 1
             summary.append(f"  {subject},{r['trial']}: ERROR {e}")
             continue
 
-        label = "+".join(phases)
+        label = "+".join(movements)
         if w["gap"]:
-            summary.append(f"  {subject},{trial} [{label}]: WARNING non-adjacent phases, the "
-                           "window also includes the phases in between")
+            summary.append(f"  {subject},{trial} [{label}]: WARNING non-adjacent movements, the "
+                           "window also includes the movements in between")
         if w["end"] > w["nfr_vid"]:
             summary.append(f"  {subject},{trial} [{label}]: WARNING end={w['end']} > "
                            f"NbFrCam={w['nfr_vid']} (cppxdic truncates to the video length)")

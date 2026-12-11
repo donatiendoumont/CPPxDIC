@@ -109,7 +109,7 @@ structure:
 ```
 test_data/reconstruction/
   test_config.txt
-  dic_output/<subject>/<material>/<trial>/<phase>/.cache/
+  dic_output/<subject>/<material>/run<NN>/<trial>/.cache/
     cam1_output.bin          <- Step D binary outputs (from MATLAB or C++)
     cam2_output.bin
     matching_output.bin
@@ -128,7 +128,6 @@ subject_id = S09
 material = glass
 num_pair = 2
 ref_trial_id = 5
-phase_id = loading
 dic_path = <test_root>/dic_output
 generate_mat_files = true
 ```

@@ -12,7 +12,7 @@
  *
  *   <test_root_dir>/
  *     dic_output/<subject>/<material>/
- *       <trial>/<phase>/                  <- Step D binary outputs
+ *       run<NN>/<trial>/                  <- Step D binary outputs
  *         ncorr1.bin                      (cam1 DIC output)
  *         ncorr2.bin                      (cam2 DIC output)
  *         ncorr12.bin                     (matching displacement)
@@ -337,7 +337,6 @@ int main(int argc, char** argv) {
         std::cerr << "\nCreate " << config_file << " with at least:" << std::endl;
         std::cerr << "  subject_id = S09" << std::endl;
         std::cerr << "  material = glass" << std::endl;
-        std::cerr << "  phase_id = loading" << std::endl;
         std::cerr << "  num_pair = 2" << std::endl;
         std::cerr << "  data_path = " << test_root << "/rawdata_root" << std::endl;
         std::cerr << "  dic_path = " << test_root << "/dic_output" << std::endl;
@@ -353,7 +352,7 @@ int main(int argc, char** argv) {
     std::cout << "\nConfig:" << std::endl;
     std::cout << "  subject_id: " << config.subject_id << std::endl;
     std::cout << "  material:   " << config.material << std::endl;
-    std::cout << "  phase_id:   " << config.phase_id << std::endl;
+    std::cout << "  run_id:     " << config.run_id << std::endl;
     std::cout << "  num_pair:   " << config.num_pair << std::endl;
     std::cout << "  data_path:  " << config.data_path << std::endl;
     std::cout << "  dic_path:   " << config.dic_path << std::endl;

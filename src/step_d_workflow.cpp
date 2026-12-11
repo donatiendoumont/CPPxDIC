@@ -111,8 +111,9 @@ StepDWorkflow::execute(const std::string& trial, int stereopair, const StagePlan
 
     // CHECKPOINT SYSTEM (matching MATLAB implementation):
     // The following checkpoint files are checked/created to avoid redundant computation:
-    // 1. REF_MASK_{reftrial}_{phase}_pair{stereopair}.mat - ROI mask (loaded from base path)
-    // 2. REF_SEED_{reftrial}_{phase}_pair{stereopair}.mat - Seed point (loaded from base path)
+    // 1. REF_MASK_{reftrial}_fr{NNNN}_pair{stereopair}.mat - ROI mask (loaded from base path;
+    //    NNNN = frame of the reference trial on which the ROI was drawn)
+    // 2. REF_SEED_{reftrial}_fr{NNNN}_pair{stereopair}.mat - Seed point (loaded from base path)
     // 3. MATCHING2{reftrial}_pair{stereopair}.bin - REF-to-trial matching (in output path)
     // 4. ncorr{cam1}{cam2}.bin - Inter-camera matching (in output path)
     // 5. ncorr{cam1}.bin - Camera 1 tracking results (in output path)
@@ -137,7 +138,9 @@ StepDWorkflow::execute(const std::string& trial, int stereopair, const StagePlan
     LOG_INFO << "Reference trial: " << reftrial;
 
     // 2. Setup parameters
-    setupBaseParameters(trial, stereopair, reftrial);
+    if (!setupBaseParameters(trial, stereopair, reftrial)) {
+        return {"", {}, false};
+    }
 
     // Resolve this pair's camera ids for per-camera tracking selection.
     int cam_first_num = 0, cam_second_num = 0;
@@ -160,14 +163,6 @@ StepDWorkflow::execute(const std::string& trial, int stereopair, const StagePlan
             return {"", {}, false};
         }
         LOG_INFO << "Reading done. Frames: " << cam_first_raw.size();
-
-        // 4. Phase-specific frame selection
-        if (config_.phase_id == "slide1") {
-            size_t keep = cam_first_raw.size() / 2 + 5;
-            cam_first_raw.resize(keep);
-            cam_second_raw.resize(keep);
-            LOG_INFO << "Phase 'slide1': keeping " << keep << " frames";
-        }
 
         // 5. Saturation (satur.m). Skipped for pre-filtered inputs (im_saturation_mode=false).
         std::vector<cv::Mat> cam_first_satur, cam_second_satur;
@@ -274,7 +269,7 @@ StepDWorkflow::execute(const std::string& trial, int stereopair, const StagePlan
     return {base_params_.outputPath, pairOrder, pairForced};
 }
 
-void StepDWorkflow::setupBaseParameters(const std::string& trial,
+bool StepDWorkflow::setupBaseParameters(const std::string& trial,
                                        int stereopair,
                                        const std::string& reftrial) {
     base_params_.baseDataPath = config_.data_path;
@@ -283,7 +278,7 @@ void StepDWorkflow::setupBaseParameters(const std::string& trial,
     base_params_.material = config_.material;
     base_params_.trial = trial;
     base_params_.stereopair = stereopair;
-    base_params_.phase = config_.phase_id;
+    base_params_.run = Utils::runDirName(config_.run_id);
     base_params_.reftrial = reftrial;
     base_params_.jump = config_.frame_jump;
     base_params_.idxstart_set = config_.idx_frame_start;
@@ -314,10 +309,12 @@ void StepDWorkflow::setupBaseParameters(const std::string& trial,
     // Create output directory
     std::filesystem::create_directories(base_params_.outputPath);
     
-    // Set file paths
-    base_params_.roifile = Utils::buildRoiFilePath(base_params_, reftrial, stereopair);
+    // Set file paths (REF_MASK/REF_SEED of the reference trial, any frame; ref_frame = its frame)
+    if (!Utils::resolveRefFiles(base_params_)) {
+        return false;
+    }
     base_params_.matchingfile = Utils::buildMatchingFilePath(base_params_, reftrial, stereopair);
-    base_params_.seedfile = Utils::buildSeedFilePath(base_params_, reftrial, stereopair);
+    return true;
 }
 
 void StepDWorkflow::setupStepParameters() {
@@ -431,8 +428,9 @@ std::string StepDWorkflow::determineReferenceTrial(const std::string& trial) {
     if (trial_idx > 0 && trial_idx < protocol_info_.nfcond.size()) {
         int trial_nf = protocol_info_.nfcond[trial_idx];
         
-        // Phase "loading" OR trial nf==1 → ref = first trial with nf==1 AND dir=="Ubnf"
-        if (config_.phase_id == "loading" || trial_nf == 1) {
+        // Trial nf==1 → ref = first trial with nf==1 AND dir=="Ubnf"
+        // (the former phase-based variants were removed on 2026-12-11)
+        if (trial_nf == 1) {
             for (size_t i = 1; i < protocol_info_.nfcond.size(); ++i) {
                 if (protocol_info_.nfcond[i] == 1 &&
                     protocol_info_.dircond[i] == "Ubnf") {
@@ -443,8 +441,8 @@ std::string StepDWorkflow::determineReferenceTrial(const std::string& trial) {
                 }
             }
         }
-        // Phase "slide1" AND trial nf==5 → ref = first trial with nf==5 AND dir=="Ubnf"
-        else if (config_.phase_id == "slide1" && trial_nf == 5) {
+        // Trial nf==5 → ref = first trial with nf==5 AND dir=="Ubnf"
+        else if (trial_nf == 5) {
             for (size_t i = 1; i < protocol_info_.nfcond.size(); ++i) {
                 if (protocol_info_.nfcond[i] == 5 &&
                     protocol_info_.dircond[i] == "Ubnf") {
@@ -457,7 +455,7 @@ std::string StepDWorkflow::determineReferenceTrial(const std::string& trial) {
         }
         
         LOG_WARN << "No matching reference trial found for trial " << trial
-                  << " (phase=" << config_.phase_id << ", nf=" << trial_nf << ")";
+                  << " (nf=" << trial_nf << ")";
     } else {
         LOG_WARN << "Trial index " << trial_idx << " out of protocol range";
     }
@@ -471,15 +469,20 @@ bool StepDWorkflow::importVideoFrames(const std::string& trial,
                                      int stereopair,
                                      std::vector<cv::Mat>& cam_first_raw,
                                      std::vector<cv::Mat>& cam_second_raw,
-                                     int maxFrames) {
+                                     int maxFrames,
+                                     int startFrame) {
     // Use Utils::importVid to get frame paths
     std::vector<std::string> cam1_frames, cam2_frames;
 
     // Convert trial string to integer for Utils::importVid
     int trial_num = std::stoi(trial);
 
+    // startFrame > 0 (the REF frame) replaces idx_frame_start for this import only.
+    Config cfg = config_;
+    if (startFrame > 0) cfg.idx_frame_start = startFrame;
+
     // Import video frames using Utils
-    if (!Utils::importVid(config_, trial_num, stereopair, cam1_frames, cam2_frames, maxFrames)) {
+    if (!Utils::importVid(cfg, trial_num, stereopair, cam1_frames, cam2_frames, maxFrames)) {
         LOG_ERROR << "Failed to import video frames for trial " << trial
                   << " stereopair " << stereopair;
         return false;
@@ -560,20 +563,23 @@ bool StepDWorkflow::initializeROIAndSeed(const std::vector<cv::Mat>& cam_first_s
         LOG_INFO << "\n--> STEP: MATCHING file computation)";
         std::vector<cv::Mat> reftrial_cam_second_raw;
         LOG_INFO << "Reading REF Trial video data...";
-        // Only the REF trial's first frame is used for REF->trial matching, so
-        // import a single frame instead of decoding the entire reference video.
+        // Only the REF trial's frame on which the ROI was drawn (fr<NNNN> of the REF file,
+        // else idx_frame_start) is used for REF->trial matching: import that single frame.
         if (!importVideoFrames(base_params_.reftrial,
                             base_params_.stereopair,
                             reftrial_cam_first_raw,
                             reftrial_cam_second_raw,
-                            /*maxFrames=*/1)) {
+                            /*maxFrames=*/1,
+                            base_params_.ref_frame)) {
             LOG_ERROR << "Failed to import REF Trial video frames";
             return false;
         }
         LOG_INFO << "Reading REF Trial video data done. Frames: " << reftrial_cam_first_raw.size();
         
         std::ostringstream message_oss;
-        message_oss << "Matching Pair " << base_params_.stereopair << ": trial " << base_params_.reftrial << "'s frame 1 TO trial " << base_params_.trial << "'s frame 1";
+        message_oss << "Matching Pair " << base_params_.stereopair << ": trial " << base_params_.reftrial << "'s frame "
+                    << (base_params_.ref_frame > 0 ? base_params_.ref_frame : config_.idx_frame_start)
+                    << " TO trial " << base_params_.trial << "'s frame " << config_.idx_frame_start;
         if (!matchingInitialFrame(reftrial_cam_first_raw,
                                   cam_first_satur,
                                   refmask_REF,
@@ -599,12 +605,13 @@ bool StepDWorkflow::initializeROIAndSeed(const std::vector<cv::Mat>& cam_first_s
             if (config_.debug_mode) {
                 if (reftrial_cam_first_raw.empty()) {
                     std::vector<cv::Mat> reftrial_cam_second_raw;
-                    // Debug panel only needs the REF trial's first frame.
+                    // Debug panel only needs the REF trial's reference frame.
                     importVideoFrames(base_params_.reftrial,
                                       base_params_.stereopair,
                                       reftrial_cam_first_raw,
                                       reftrial_cam_second_raw,
-                                      /*maxFrames=*/1);
+                                      /*maxFrames=*/1,
+                                      base_params_.ref_frame);
                 }
                 writeMatchingDebugPanel("ipm",
                                         reftrial_cam_first_raw.empty() ? cam_first_satur[0] : reftrial_cam_first_raw[0],

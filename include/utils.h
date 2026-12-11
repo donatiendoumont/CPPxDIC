@@ -184,20 +184,17 @@ public:
     static std::string buildBaseDataPath(const Config& config, bool with_data_or_dic_path = false, bool with_rawdata = false, bool with_speckles = false);
 
      /**
-     * Build output dir until Trial folder
+     * Run folder name for a run number: 1 -> "run01".
+     */
+    static std::string runDirName(int run_id);
+
+    /**
+     * Build output dir until the Trial folder: <dic_path>/<subject>/<material>/run<NN>/<trial>/
      * @param config The base configuration class (required)
      * @param trial The trial number
      * @return The constructed path string
      */
     static std::string buildOutputUntilTrialDir(const Config& config, int trial);
-
-    /**
-     * Build output dir until the Phase folder
-     * @param config The base configuration class (required)
-     * @param trial The trial number
-     * @return The constructed path string
-     */
-    static std::string buildOutputUntilPhaseDir(const Config& config, int trial);
 
     
     /**
@@ -266,11 +263,11 @@ public:
      * @param parameters The base parameters structure (required)
      * @param with_material Whether to include material in the path (default as false)
      * @param with_trial Whether to include trial in the path (default as false)
-     * @param with_phase Whether to include phase in the path (default as false)
+     * @param with_run Whether to include the run folder (parameters.run) before the trial (default as false)
      * @param with_cache Whether to include cache in the path (default as false)
-     * @return The constructed path string
+     * @return The constructed path string: <base>/<subject>[/<material>][/<run>][/<trial>][/.cache]
      */
-    static std::string buildPath(const cppxdic::BaseParameters& parameters, bool with_material = false, bool with_trial = false, bool with_phase = false, bool with_cache = false);
+    static std::string buildPath(const cppxdic::BaseParameters& parameters, bool with_material = false, bool with_trial = false, bool with_run = false, bool with_cache = false);
 
     /**
      * Build the output path
@@ -286,9 +283,34 @@ public:
      */
     static std::string buildOutputCachePath(const cppxdic::BaseParameters& parameters);
 
-    static std::string likeRoiOrSeedPath(const std::string& path, const std::string_view& prefix, const std::string& reftrial, const std::string& phase, int stereopair, const std::string& extension); 
-    static std::string likeRoiPath(const std::string& path, const std::string& reftrial, const std::string& phase, int stereopair, const std::string& extension);
-    static std::string likeSeedPath(const std::string& path, const std::string& reftrial, const std::string& phase, int stereopair, const std::string& extension);
+    /**
+     * REF file name: <path>/<prefix><reftrial>_fr<NNNN>_pair<k><extension>, where NNNN is the
+     * frame (4 digits) of the reference trial on which the ROI/seed was drawn.
+     * frame < 0 gives the literal placeholder "fr<NNNN>" (used in messages only).
+     */
+    static std::string likeRoiOrSeedPath(const std::string& path, const std::string_view& prefix, const std::string& reftrial, int frame, int stereopair, const std::string& extension);
+    static std::string likeRoiPath(const std::string& path, const std::string& reftrial, int frame, int stereopair, const std::string& extension);
+    static std::string likeSeedPath(const std::string& path, const std::string& reftrial, int frame, int stereopair, const std::string& extension);
+
+    /** Result of findRefFile: path is empty and frame is -1 when no file matches. */
+    struct RefFileInfo {
+        std::string path;
+        int frame = -1;
+    };
+
+    /**
+     * Find <dir>/<prefix><reftrial>_fr<digits>_pair<k><extension> and read the frame from its
+     * name. Throws std::runtime_error when more than one file matches (ambiguous reference).
+     */
+    static RefFileInfo findRefFile(const std::string& dir, std::string_view prefix, const std::string& reftrial, int stereopair, const std::string& extension = ".mat");
+
+    /**
+     * Fill parameters.roifile, parameters.seedfile and parameters.ref_frame from the REF files
+     * found in the material folder (<baseResultPath>/<subject>/<material>/). When a file is
+     * missing its path is a non-existing placeholder (ROIManager then falls back as before).
+     * Returns false (error logged) when a file is ambiguous or MASK and SEED frames differ.
+     */
+    static bool resolveRefFiles(cppxdic::BaseParameters& parameters, const std::string& extension = ".mat");
 
     /**
      * Build the roi file path

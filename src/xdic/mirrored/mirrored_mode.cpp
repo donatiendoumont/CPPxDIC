@@ -13,6 +13,9 @@
  *   3. Saturate (satur.m), bandpass-filter (filter_like_ben.m, when im_filter_mode) and
  *      run standard 2D DIC on the extracted views, reusing the CppNCorr engine, ROIManager
  *      and StepDWorkflow helpers exactly as the camerapairs path does:
+ *        - when the REF files were drawn on another trial or frame (REF_MASK_<ref>_fr<NNNN>_
+ *          pair<k>.mat), matching of that REF frame -> the current trial's first frame to
+ *          transport the ROI/seed (2026-12-11),
  *        - view1 -> view2 matching at the reference frame (step1_2),
  *        - map the view1 ROI/seed through the matching field to seed view2,
  *        - temporal tracking of view1 (step1) and view2 (step2).
@@ -197,7 +200,8 @@ cv::Mat extractViewFromFrame(const cv::Mat& frame, MaskHalf half) {
 }
 
 bool importRawViewMirrored(const Config& config, int trial, const ViewInfo& view, int frameStart,
-                           int frameEnd, int frameJump, std::vector<std::string>& out_frames) {
+                           int frameEnd, int frameJump, std::vector<std::string>& out_frames,
+                           const std::string& dir_tag) {
     try {
         const std::string trialname = padNumber(trial, 3);
         const std::string video_dir = Utils::buildVideoDir(config, true, true, true, true);
@@ -231,7 +235,7 @@ bool importRawViewMirrored(const Config& config, int trial, const ViewInfo& view
         // previous extraction with the same frame window completed.
         std::ostringstream odir;
         odir << config.dic_path << "/" << config.subject_id << "/" << config.material
-             << "/tmp_frames_mirrored/T" << trial << "/view" << view.view_nbr;
+             << "/tmp_frames_mirrored/T" << trial << "/view" << view.view_nbr << dir_tag;
         const std::string view_dir = odir.str();
         if (!ensureDir(view_dir)) {
             LOG_ERROR << "mirrored: cannot create frame dir " << view_dir;
@@ -418,7 +422,8 @@ void saveMatchCheckImage(const Config& config, int trial, const ViewPair& vp,
                          const cv::Mat& roi_cur, const cppxdic::SeedPoint& seed_ref,
                          const cppxdic::SeedPoint& seed_cur,
                          const ncorr::DIC_analysis_output& dic12, int radius,
-                         const std::string& out_path) {
+                         const std::string& out_path, const std::string& left_label = "",
+                         const std::string& right_label = "", const std::string& line2 = "") {
     try {
         cv::Mat left = dimOutsideRoi(ref_img, roi_ref);
         cv::Mat right = dimOutsideRoi(cur_img, roi_cur);
@@ -510,20 +515,28 @@ void saveMatchCheckImage(const Config& config, int trial, const ViewPair& vp,
 
         const cv::Scalar white(255, 255, 255);
         auto half = [](const ViewInfo& v) { return v.half == MaskHalf::Left ? "L" : "R"; };
-        cv::putText(left, "ref view " + std::to_string(vp.view1.view_nbr), cv::Point(10, 24),
-                    cv::FONT_HERSHEY_SIMPLEX, 0.7, white, 1, cv::LINE_AA);
-        cv::putText(right, "cur view " + std::to_string(vp.view2.view_nbr), cv::Point(10, 24),
-                    cv::FONT_HERSHEY_SIMPLEX, 0.7, white, 1, cv::LINE_AA);
+        cv::putText(left,
+                    left_label.empty() ? "ref view " + std::to_string(vp.view1.view_nbr) : left_label,
+                    cv::Point(10, 24), cv::FONT_HERSHEY_SIMPLEX, 0.7, white, 1, cv::LINE_AA);
+        cv::putText(right,
+                    right_label.empty() ? "cur view " + std::to_string(vp.view2.view_nbr)
+                                        : right_label,
+                    cv::Point(10, 24), cv::FONT_HERSHEY_SIMPLEX, 0.7, white, 1, cv::LINE_AA);
 
         cv::Mat both, strip(64, left.cols * 2, CV_8UC3, cv::Scalar(0, 0, 0)), out;
         cv::hconcat(left, right, both);
         std::ostringstream l1, l2;
         l1 << "subject=" << config.subject_id << "  trial=" << padNumber(trial, 3)
-           << "  pair=" << vp.stereopair << "  phase=" << config.phase_id;
-        l2 << "ref = view " << vp.view1.view_nbr << " (cam " << vp.view1.cam_nbr << ", half "
-           << half(vp.view1) << ")  |  cur = view " << vp.view2.view_nbr << " (cam "
-           << vp.view2.cam_nbr << ", half " << half(vp.view2) << ")  |  subset radius "
-           << radius << " px";
+           << "  pair=" << vp.stereopair << "  " << Utils::runDirName(config.run_id)
+           << "  frames " << config.idx_frame_start << ".." << config.idx_frame_end;
+        if (line2.empty()) {
+            l2 << "ref = view " << vp.view1.view_nbr << " (cam " << vp.view1.cam_nbr << ", half "
+               << half(vp.view1) << ")  |  cur = view " << vp.view2.view_nbr << " (cam "
+               << vp.view2.cam_nbr << ", half " << half(vp.view2) << ")  |  subset radius "
+               << radius << " px";
+        } else {
+            l2 << line2 << "  |  subset radius " << radius << " px";
+        }
         cv::putText(strip, l1.str(), cv::Point(10, 24), cv::FONT_HERSHEY_SIMPLEX, 0.7, white, 1,
                     cv::LINE_AA);
         cv::putText(strip, l2.str(), cv::Point(10, 52), cv::FONT_HERSHEY_SIMPLEX, 0.7, white, 1,
@@ -598,25 +611,70 @@ bool processPair(const Config& config, int trial, const ViewPair& vp, int frameS
     // 3. Output layout (per trial / per pair), mirroring buildPath conventions.
     std::ostringstream odir;
     odir << config.dic_path << "/" << config.subject_id << "/" << config.material << "/"
-         << padNumber(trial, 3) << "/" << config.phase_id << "/mirrored_pair" << vp.stereopair;
+         << Utils::runDirName(config.run_id) << "/" << padNumber(trial, 3) << "/mirrored_pair"
+         << vp.stereopair;
     const std::string out_dir = odir.str();
     ensureDir(out_dir);
 
     // 4. ROI: reuse ROIManager (loads REF mask if present, else full-frame ROI over view1).
+    //    REF files: REF_MASK/REF_SEED_<ref>_fr<NNNN>_pair<k>.mat, NNNN = frame of the
+    //    reference trial on which the ROI/seed was drawn (bp.ref_frame, -1 if none found).
     cppxdic::BaseParameters bp;
     bp.subject = config.subject_id;
     bp.material = config.material;
     bp.trial = padNumber(trial, 3);
     bp.stereopair = vp.stereopair;
-    bp.phase = config.phase_id;
+    bp.run = Utils::runDirName(config.run_id);
     bp.reftrial = padNumber(config.ref_trial_id, 3);
     bp.outputPath = out_dir;
     bp.baseResultPath = config.dic_path;
     bp.limit_grayscale = limit_grayscale;
-    bp.roifile = Utils::buildRoiFilePath(bp, bp.reftrial, vp.stereopair);
-    bp.seedfile = Utils::buildSeedFilePath(bp, bp.reftrial, vp.stereopair);
+    if (!Utils::resolveRefFiles(bp)) {
+        return false;
+    }
+    const int fr_ref = bp.ref_frame;
+    // The REF ROI/seed must be transported when they were drawn on another trial or on
+    // another frame than the first tracked one (fr1_id_ref != fr1_id_cur).
+    const bool need_ref_matching =
+        fr_ref > 0 && !(trial == config.ref_trial_id && fr_ref == frameStart);
+    LOG_INFO << "    REF files: " << bp.roifile << " (fr_ref=" << fr_ref << ", trial "
+             << padNumber(trial, 3) << " fr_cur=" << frameStart << ")"
+             << (need_ref_matching ? " -> REF frame matched to the current trial" : "");
 
-    cv::Mat roi_view1 = cppxdic::ROIManager::loadOrCreateROI(bp, view1_satur.front());
+    // Reference image (REF trial, frame fr_ref, view1) when it differs from the current one.
+    cv::Mat ref_satur;
+    if (need_ref_matching) {
+        std::vector<std::string> ref_paths;
+        std::ostringstream tag;
+        tag << "_ref_fr" << std::setw(4) << std::setfill('0') << fr_ref << "_for_T"
+            << padNumber(trial, 3);
+        if (!importRawViewMirrored(config, config.ref_trial_id, vp.view1, fr_ref, fr_ref, 1,
+                                   ref_paths, tag.str()) ||
+            ref_paths.empty()) {
+            LOG_ERROR << "mirrored: failed to extract REF frame " << fr_ref << " of trial "
+                      << config.ref_trial_id << " (view " << vp.view1.view_nbr << ")";
+            return false;
+        }
+        cv::Mat a = cv::imread(ref_paths.front(), cv::IMREAD_GRAYSCALE);
+        if (a.empty()) {
+            LOG_ERROR << "mirrored: failed to read REF frame " << ref_paths.front();
+            return false;
+        }
+        ref_satur = config.im_saturation_mode
+                        ? cppxdic::ImageProcessor::saturate(a, limit_grayscale, "high")
+                        : a;
+        if (ref_satur.size() != view1_satur.front().size()) {
+            LOG_ERROR << "mirrored: REF frame size " << ref_satur.size()
+                      << " differs from the current trial's " << view1_satur.front().size();
+            return false;
+        }
+    }
+
+    // ROI as drawn on the REF frame (roi_ref); roi_view1 = the ROI on the current trial's
+    // first frame (= roi_ref unless it is transported at step 7b).
+    const cv::Mat roi_ref = cppxdic::ROIManager::loadOrCreateROI(
+        bp, need_ref_matching ? ref_satur : view1_satur.front());
+    cv::Mat roi_view1 = roi_ref;
 
     // 5. DIC parameters (MNG values from stepD_2DDIC_MNG.m, overridable via config.step_d).
     cppxdic::StepParameters step_track;
@@ -637,30 +695,105 @@ bool processPair(const Config& config, int trial, const ViewPair& vp, int frameS
 
     // 6. Seed: reuse ROIManager (loads REF seed if present, else ROI centre), then map
     //    to subset world (map_pixel2subset.m) so the matching field can transport it.
-    cppxdic::SeedPoint seed1 = cppxdic::ROIManager::loadOrCreateSeed(bp, roi_view1);
+    cppxdic::SeedPoint seed1 = cppxdic::ROIManager::loadOrCreateSeed(bp, roi_ref);
     seed1.sw = cppxdic::ROIManager::mapPixel2Subset(seed1.pw, step_track.spacing);
 
     // 7. Image filtering (filter_like_ben.m): gs bounds from view1 over the ROI, reused
-    //    for view2 -- identical to StepDWorkflow::applyImageFiltering.
+    //    for view2 -- identical to StepDWorkflow::applyImageFiltering. With a REF frame
+    //    to match, the bounds come from the REF image over the REF ROI and are reused for
+    //    the REF image and both current views (one grey-level normalisation for all).
     std::vector<cv::Mat> view1, view2;
+    cv::Mat ref_img;
     if (config.im_filter_mode) {
         // param_filt_im and the normalisation percentiles come from dic_params.txt
         // (defaults 25,300 and 5,95 = the former hard-coded values).
         const std::vector<int>& param_filt = config.param_filt_im;
         const double p_lo = config.filt_percentiles[0];
         const double p_hi = config.filt_percentiles[1];
-        auto [f1, gs_bounds] = cppxdic::ImageProcessor::filterLikeBen(
-            view1_satur, roi_view1, param_filt, nullptr, p_lo, p_hi);
-        auto [f2, _] = cppxdic::ImageProcessor::filterLikeBen(
-            view2_satur, roi_view1, param_filt, &gs_bounds, p_lo, p_hi);
-        view1 = std::move(f1);
-        view2 = std::move(f2);
+        if (need_ref_matching) {
+            auto [fr, gs_ref] = cppxdic::ImageProcessor::filterLikeBen(
+                std::vector<cv::Mat>{ref_satur}, roi_ref, param_filt, nullptr, p_lo, p_hi);
+            ref_img = fr.front();
+            auto [f1, _1] = cppxdic::ImageProcessor::filterLikeBen(
+                view1_satur, roi_ref, param_filt, &gs_ref, p_lo, p_hi);
+            auto [f2, _2] = cppxdic::ImageProcessor::filterLikeBen(
+                view2_satur, roi_ref, param_filt, &gs_ref, p_lo, p_hi);
+            view1 = std::move(f1);
+            view2 = std::move(f2);
+        } else {
+            auto [f1, gs_bounds] = cppxdic::ImageProcessor::filterLikeBen(
+                view1_satur, roi_view1, param_filt, nullptr, p_lo, p_hi);
+            auto [f2, _] = cppxdic::ImageProcessor::filterLikeBen(
+                view2_satur, roi_view1, param_filt, &gs_bounds, p_lo, p_hi);
+            view1 = std::move(f1);
+            view2 = std::move(f2);
+        }
         LOG_INFO << "--> STEP : filtering done (param_filt_im=[" << param_filt[0] << ","
                  << param_filt[1] << "], percentiles=[" << p_lo << "," << p_hi << "])";
     } else {
         view1 = view1_satur;
         view2 = view2_satur;
+        ref_img = ref_satur;
         LOG_INFO << "--> STEP : raw (saturated) data used";
+    }
+
+    // 7b. MATCHING REF frame -> current trial's first frame (view1), when the REF files were
+    //     drawn on another trial or frame. Transports the REF ROI and seed onto the current
+    //     trial (like StepDWorkflow::matchingInitialFrame, MATCHING2<ref> file). A failure
+    //     stops this pair: the untransported ROI is never used silently.
+    if (need_ref_matching) {
+        std::ostringstream mname;
+        mname << out_dir << "/MATCHING2" << bp.reftrial << "_fr" << std::setw(4)
+              << std::setfill('0') << fr_ref << ".bin";
+        const std::string ref_match_out = mname.str();
+        std::vector<cv::Mat> ref_cur = {view1.front(), ref_img};
+        cppxdic::SeedPoint ref_seed = seed1;
+        ncorr::DIC_analysis_output dic_ref;
+        try {
+            dic_ref = runViewDic(config, ref_img, ref_cur, roi_ref, ref_seed, step_match,
+                                 out_dir + "/tmp_ncorr_ref", ref_match_out);
+        } catch (const std::runtime_error& e) {
+            const std::string what = e.what();
+            if (what.find("could not seed") == std::string::npos) throw;
+            const std::vector<int> c = cppxdic::ROIManager::findROICenter(roi_ref); // [x, y]
+            ref_seed = cppxdic::SeedPoint(c[0], c[1]);
+            ref_seed.sw = cppxdic::ROIManager::mapPixel2Subset(ref_seed.pw, step_track.spacing);
+            LOG_WARN << "mirrored: REF matching seed (" << seed1.pw[0] << "," << seed1.pw[1]
+                     << ") did not converge in trial " << padNumber(trial, 3)
+                     << "; retrying from the ROI centre of mass (" << ref_seed.pw[0] << ","
+                     << ref_seed.pw[1] << ")";
+            dic_ref = runViewDic(config, ref_img, ref_cur, roi_ref, ref_seed, step_match,
+                                 out_dir + "/tmp_ncorr_ref", ref_match_out);
+        }
+        cppxdic::SeedPoint seed_cur;
+        cv::Mat roi_cur;
+        if (!cppxdic::StepDWorkflow::updateMaskAndSeedFromOutput(roi_ref, ref_seed, dic_ref,
+                                                                  roi_cur, seed_cur)) {
+            LOG_ERROR << "mirrored: REF matching (trial " << bp.reftrial << " frame " << fr_ref
+                      << " -> trial " << padNumber(trial, 3) << " frame " << frameStart
+                      << ") produced no displacement field; pair " << vp.stereopair
+                      << " stopped";
+            return false;
+        }
+        LOG_INFO << "--> STEP : Ncorr REF matching trial " << bp.reftrial << " fr " << fr_ref
+                 << " -> trial " << padNumber(trial, 3) << " fr " << frameStart
+                 << " done (seed=" << seed_cur.pw[0] << "," << seed_cur.pw[1] << ")";
+        if (config.save_match_check_image) {
+            std::ostringstream ll, rl, l2;
+            ll << "REF trial " << bp.reftrial << " fr " << fr_ref << " view "
+               << vp.view1.view_nbr;
+            rl << "trial " << padNumber(trial, 3) << " fr " << frameStart << " view "
+               << vp.view1.view_nbr;
+            l2 << "REF frame -> current trial (view " << vp.view1.view_nbr << ")";
+            saveMatchCheckImage(config, trial, vp, ref_img, view1.front(), roi_ref, roi_cur,
+                                ref_seed, seed_cur, dic_ref, step_match.radius,
+                                out_dir + "/check_match_ref_pair" +
+                                    std::to_string(vp.stereopair) + ".png",
+                                ll.str(), rl.str(), l2.str());
+        }
+        // Transported ROI/seed (seed .sw/.pw both set by updateMaskAndSeedFromOutput).
+        roi_view1 = roi_cur;
+        seed1 = seed_cur;
     }
 
     // 8. Trial info sidecar (dic_info_data_target_pair<N>.mat), as saveTrialInfo does.

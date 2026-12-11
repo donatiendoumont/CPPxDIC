@@ -24,7 +24,6 @@ int main(int argc, char* argv[]) {
         // Trial information (from MATLAB lines 150-159)
         config.base_path = "/Users/jaoga/devlab/MultiDIC";
         config.subject_id = "S09";
-        config.phase_id = "loading";
         config.material = "glass";
         config.num_pair = 2;
         config.fileversion = "v2";
@@ -57,7 +56,7 @@ int main(int argc, char* argv[]) {
         
         std::cout << "Configuration:\n";
         std::cout << "  Subject: " << config.subject_id << "\n";
-        std::cout << "  Phase: " << config.phase_id << "\n";
+        std::cout << "  Run: run" << (config.run_id < 10 ? "0" : "") << config.run_id << "\n";
         std::cout << "  Material: " << config.material << "\n";
         std::cout << "  File version: " << config.fileversion << "\n";
         std::cout << "  Plot fields: ";
@@ -71,13 +70,13 @@ int main(int argc, char* argv[]) {
         cppxdic::Visualization viz(config);
         
         // 3. Load DIC results from binary cache
-        // Path matches MATLAB: baseDICPathFaster/subject/material/trial/phase/DIC3DPPresults_NPairs_cum_version.bin
+        // Path: <analysis>/subject/material/run<NN>/trial/DIC3DPPresults_NPairs_cum_version.bin
         std::string trial_num = "007";
         std::string cache_path = config.base_path + "/analysis/" + 
                                  config.subject_id + "/" + 
-                                 config.material + "/" + 
-                                 trial_num + "/" + 
-                                 config.phase_id + "/";
+                                 config.material + "/run" +
+                                 (config.run_id < 10 ? "0" : "") + std::to_string(config.run_id) + "/" +
+                                 trial_num + "/";
         
         std::string cache_file = cache_path + 
                                 "DIC3DPPresults_" + std::to_string(config.num_pair) + 
@@ -110,7 +109,6 @@ int main(int argc, char* argv[]) {
         
         std::string output_base = output_dir + "/" + 
                                  config.subject_id + "-" + 
-                                 config.phase_id + "-" + 
                                  trial_num;
         
         std::cout << "\nExporting visualization data...\n";

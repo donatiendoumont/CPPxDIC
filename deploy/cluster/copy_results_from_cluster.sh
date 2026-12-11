@@ -3,8 +3,10 @@
 #
 # What it copies (under <remote root>/<expe>/<material>/, material = glass by default, see -m):
 #   REF_MASK_*.mat, REF_SEED_*.mat                     (ROI and seed files, at material level)
-#   <trial>/<phase>/mirrored_pair*/...                 (ncorr*.bin, myDIC2DpairResults_*.mat, dic_info_*.mat)
-# Trial folders are named with %03d (trial 1 -> 001).
+#   run<NN>/<trial>/mirrored_pair*/...                 (ncorr*.bin, myDIC2DpairResults_*.mat, dic_info_*.mat,
+#                                                       check_match*_pair*.png)
+#   run<NN>/subject_trial_*.csv, run<NN>/configs/      (trace of the run written by submit_csv.sh)
+# Run folders are run01, run02, ... (-R); trial folders are named with %03d (trial 1 -> 001).
 # Not copied by default: the temporary folders tmp_* (extracted frames, ncorr work images; use -a to include them).
 # Nothing on the cluster is modified or deleted: it only reads.
 #
@@ -16,6 +18,7 @@
 #   ./copy_results_from_cluster.sh -H myhost -e DD4_rolling -t 1,3,5 -d /d/data/results                  # trials 1, 3 and 5
 #   ./copy_results_from_cluster.sh -H myhost -e DD4_rolling -t 1-4,8 -d /d/data/results -b              # 1 to 4 and 8, without ncorr*.bin
 #   ./copy_results_from_cluster.sh -H myhost -e DD4_rolling -t all -d /d/data/results -n                 # only list what would be copied
+#   ./copy_results_from_cluster.sh -H myhost -e DD4_rolling -R 2 -t 1,3 -d /d/data/results              # run02 only, trials 1 and 3
 # The host can also be given once with:  export CLUSTER_HOST=myhost
 set -u -o pipefail
 
@@ -24,11 +27,12 @@ USER_DEFAULT="${CLUSTER_USER:-}"                       # your cluster login
 
 usage() {
   cat <<EOF
-Usage: $(basename "$0") -e EXPE -d DEST [-t TRIALS] [-m MATERIAL] [-H HOST] [-u USER] [-r REMOTE_ROOT] [-b] [-a] [-z] [-k] [-n]
+Usage: $(basename "$0") -e EXPE -d DEST [-t TRIALS] [-R RUN] [-m MATERIAL] [-H HOST] [-u USER] [-r REMOTE_ROOT] [-b] [-a] [-z] [-k] [-n]
 
   -e EXPE         subject name, e.g. DD4_rolling                                      (required)
   -d DEST         local folder; <DEST>/<EXPE>/... is created with the same structure     (required)
   -t TRIALS       'all' (default) or a list: 1,3,5   1-4   1-4,8   (numbers; folders are named 001, 002, ... = %03d)
+  -R RUN          'all' (default) or one run number: 2 -> run02 (results are in <material>/run<NN>/<trial>/)
   -m MATERIAL     sub-folder of the subject to read (default: glass); 'any' = every material folder
   -H HOST         cluster host name (or set CLUSTER_HOST)                                (required)
   -u USER         login name                                (default: ${USER_DEFAULT})
@@ -44,13 +48,14 @@ EOF
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 
-EXPE=""; DEST=""; TRIALS="all"; MATERIAL="glass"; HOST="${CLUSTER_HOST:-}"; LOGIN="$USER_DEFAULT"; REMOTE_ROOT="$REMOTE_ROOT_DEFAULT"
+EXPE=""; DEST=""; TRIALS="all"; RUN="all"; MATERIAL="glass"; HOST="${CLUSTER_HOST:-}"; LOGIN="$USER_DEFAULT"; REMOTE_ROOT="$REMOTE_ROOT_DEFAULT"
 NO_BIN=0; WITH_TMP=0; ZIP=0; KEEP=0; DRY=0
-while getopts "e:d:t:m:H:u:r:bazknh" opt; do
+while getopts "e:d:t:R:m:H:u:r:bazknh" opt; do
   case "$opt" in
     e) EXPE="$OPTARG" ;;
     d) DEST="$OPTARG" ;;
     t) TRIALS="$OPTARG" ;;
+    R) RUN="$OPTARG" ;;
     m) MATERIAL="$OPTARG" ;;
     H) HOST="$OPTARG" ;;
     u) LOGIN="$OPTARG" ;;
@@ -75,6 +80,15 @@ done
 [[ "$MATERIAL" =~ ^[A-Za-z0-9_.-]+$ ]]    || die "material '$MATERIAL' has unexpected characters"
 [[ "$REMOTE_ROOT" =~ ^/[A-Za-z0-9_./-]+$ ]] || die "remote root '$REMOTE_ROOT' has unexpected characters"
 [[ "$LOGIN" =~ ^[A-Za-z0-9_.-]+$ ]]       || die "user name '$LOGIN' has unexpected characters"
+
+# ---- run folder: 'all' -> run?? ; 2 -> run02
+if [ "$RUN" = "all" ]; then
+  RUNPAT="run??"
+elif [[ "$RUN" =~ ^[0-9]+$ ]] && [ "$((10#$RUN))" -ge 1 ] && [ "$((10#$RUN))" -le 99 ]; then
+  RUNPAT="$(printf 'run%02d' "$((10#$RUN))")"
+else
+  die "cannot read run '$RUN' (use all or a number 1-99)"
+fi
 
 # Windows paths (D:\data) -> Git Bash paths (/d/data) when cygpath exists.
 if command -v cygpath >/dev/null 2>&1; then DEST="$(cygpath -u "$DEST")"; fi
@@ -110,15 +124,21 @@ EXCL=""
 TARZ=""; [ "$ZIP" -eq 0 ] || TARZ="z"
 
 if [ "$MATERIAL" = "any" ]; then BASE="$EXPE"; DEPTH=2; else BASE="$EXPE/$MATERIAL"; DEPTH=1; fi
-if [ "${#TRIAL_DIRS[@]}" -eq 0 ]; then
+if [ "${#TRIAL_DIRS[@]}" -eq 0 ] && [ "$RUN" = "all" ]; then
   REMOTE_CMD="cd '$REMOTE_ROOT' && tar -c${TARZ}f - $EXCL '$BASE'"
 else
-  NAMES="-name 'REF_*'"
-  for t in "${TRIAL_DIRS[@]}"; do NAMES="$NAMES -o -name '$t'"; done
-  REMOTE_CMD="cd '$REMOTE_ROOT' && find '$BASE' -mindepth $DEPTH -maxdepth $DEPTH \\( $NAMES \\) -print0 | tar --null $EXCL -T - -c${TARZ}f -"     # --exclude must come before -T
+  # REF_* at material level (depth DEPTH); run trace and trial folders one level below (run<NN>/...)
+  NAMES="-name 'REF_*' -o -path '*/$RUNPAT/subject_trial_*' -o -path '*/$RUNPAT/configs'"
+  if [ "${#TRIAL_DIRS[@]}" -eq 0 ]; then
+    NAMES="$NAMES -o -path '*/$RUNPAT/???'"
+  else
+    for t in "${TRIAL_DIRS[@]}"; do NAMES="$NAMES -o -path '*/$RUNPAT/$t'"; done
+  fi
+  REMOTE_CMD="cd '$REMOTE_ROOT' && find '$BASE' -mindepth $DEPTH -maxdepth $((DEPTH + 1)) \\( $NAMES \\) -prune -print0 | tar --null $EXCL -T - -c${TARZ}f -"     # --exclude must come before -T
 fi
 
 echo "Cluster : $TARGET:$REMOTE_ROOT/$BASE"
+echo "Runs    : $RUNPAT"
 echo "Trials  : $([ "${#TRIAL_DIRS[@]}" -eq 0 ] && echo all || echo "${TRIAL_DIRS[*]}")"
 echo "Local   : $DEST/$EXPE"
 [ "$NO_BIN" -eq 1 ] && echo "Options : ncorr*.bin not copied"
@@ -144,6 +164,6 @@ if [ "$DRY" -eq 0 ]; then
   echo "Done. $(find "$DEST/$EXPE" -type f | wc -l) file(s), $(du -sh "$DEST/$EXPE" | cut -f1) in $DEST/$EXPE"
   # which requested trials were not found on the cluster?
   for t in "${TRIAL_DIRS[@]}"; do
-    find "$DEST/$BASE" -mindepth "$DEPTH" -maxdepth "$DEPTH" -name "$t" 2>/dev/null | grep -q . || echo "WARNING: trial $t not found on the cluster for $EXPE"
+    find "$DEST/$BASE" -mindepth "$((DEPTH + 1))" -maxdepth "$((DEPTH + 1))" -path "*/$RUNPAT/$t" 2>/dev/null | grep -q . || echo "WARNING: trial $t not found on the cluster for $EXPE ($RUNPAT)"
   done
 fi

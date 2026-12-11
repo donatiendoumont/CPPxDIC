@@ -15,7 +15,6 @@ dic_path = /output
 
 # --- Subject / experiment ---
 subject_id = S09
-phase_id = loading
 material_id = 2
 ref_trial_id = 5
 

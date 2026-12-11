@@ -315,7 +315,6 @@ int main(int argc, char** argv) {
     config.subject_id = "S09";
     config.material_id = 1;  // coating (not coating_oil)
     config.material = config.frictional_conditions[config.material_id];
-    config.phase_id = "loading";
     config.ref_trial_id = 5;
     config.im_filter_mode = true;
     config.debug_mode = true;
@@ -331,7 +330,7 @@ int main(int argc, char** argv) {
     base_params.material = config.material;
     base_params.trial = trial;
     base_params.stereopair = stereopair;
-    base_params.phase = config.phase_id;
+    base_params.run = Utils::runDirName(config.run_id);
     
     // Reference trial
     std::ostringstream reftrial_oss;
@@ -352,8 +351,10 @@ int main(int argc, char** argv) {
     
     
     // File paths
-    base_params.roifile = Utils::buildRoiFilePath(base_params, base_params.reftrial, stereopair);
-    base_params.seedfile = Utils::buildSeedFilePath(base_params, base_params.reftrial, stereopair);
+    if (!Utils::resolveRefFiles(base_params)) {
+        std::cerr << "Ambiguous or inconsistent REF_MASK/REF_SEED files\n";
+        return 1;
+    }
     base_params.matchingfile = Utils::buildMatchingFilePath(base_params, base_params.reftrial, stereopair);
     
     std::cout << "Config:\n";

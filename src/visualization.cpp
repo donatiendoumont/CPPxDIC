@@ -812,7 +812,7 @@ void Visualization::printTrialInfo(const DIC3DPPresults& results) {
     LOG_INFO << "DIC 3D Post-Processing Results Info";
     LOG_INFO << "========================================";
     LOG_INFO << "Subject: " << config_.subject_id;
-    LOG_INFO << "Phase: " << config_.phase_id;
+    LOG_INFO << "Run: run" << (config_.run_id < 10 ? "0" : "") << config_.run_id;
     LOG_INFO << "Material: " << config_.material;
     LOG_INFO << "Number of frames: " << results.Points3D.size();
     LOG_INFO << "Number of pairs: " << config_.num_pair;

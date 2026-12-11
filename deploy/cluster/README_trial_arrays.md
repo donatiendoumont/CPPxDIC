@@ -132,8 +132,8 @@ Rows with empty cells (or without the extra columns) use the `dic_params.txt` wi
   default for every trial, the CSV only overrides what it states.
 - `start >= 1`, `jump >= 1`, `end >= start`; `end = 0` means "up to the end of
   the video". Invalid values abort the task with an error naming the line.
-- When a row sets a window, `force_frame_window` is switched on for that run, so
-  the explicit window also wins over a protocol `.mat` in camerapairs mode.
+- The frame window always comes from `dic_params.txt` or the CSV (since 2026-12-11
+  no window is read from the protocol, and `force_frame_window` is gone).
 - Applies only with `SLURM_ARRAY_TASK_ID` set. Without it (whole list in one
   process) the windows are ignored with a warning and `dic_params.txt` applies.
 - `--trial` / `--trials` / `--trials-file` have no per-trial window.

@@ -67,7 +67,7 @@ booleans `true/false`/`1/0`/`yes`. Key categories (every key mirrors a field in
 | Global | `num_pair`, `frictional_conditions`, `robot_sample_freq`, `vid_sample_freq` |
 | Paths | `base_path`, `data_path`, `dic_path` |
 | Processing flags | `automatic_process`, `parallel_processing`, `im_filter_mode`, `debug_mode` |
-| DIC selection | `subject_id`, `phase_id`, `material_id`, `nfcond_set`, `spddxlcond_set`, `calib_folder_set`, `ref_trial_id` |
+| DIC selection | `subject_id`, `run_id`, `material_id`, `nfcond_set`, `spddxlcond_set`, `calib_folder_set`, `ref_trial_id` |
 | Frame range | `idx_frame_start`, `idx_frame_end`, `frame_jump` |
 | Step D (tracking) | `step_d_radius`, `step_d_spacing`, `step_d_cutoff_diffnorm`, `step_d_cutoff_iteration`, `step_d_total_threads`, `step_d_seed_type`, `step_d_replacebadcorr` |
 | Matching / Step E (3D) | `step_e_radius`, `step_e_cutoff_diffnorm`, `step_e_distortion_removal`, `step_e_stitch_mode`, `step_e_ray_bvh` |

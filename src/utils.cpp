@@ -106,24 +106,31 @@ bool Utils::checkCalibrationFiles(const Config& config) {
     }
 }
 
-bool Utils::checkROIReferences(const Config& config) {
-    LOG_INFO << "Checking ROI References...";
+// REF files of the reference trial, one per stereopair, named
+// REF_MASK_<ref>_fr<NNNN>_pair<k>.mat / REF_SEED_<ref>_fr<NNNN>_pair<k>.mat (2026-12-11).
+static bool checkRefFilesOfKind(const Config& config, std::string_view prefix,
+                                const char* what) {
+    LOG_INFO << "Checking " << what << " References...";
+    std::ostringstream ref_trial_id_oss;
+    ref_trial_id_oss << std::setfill('0') << std::setw(3) << config.ref_trial_id;
+    const std::string dir = Utils::buildOutputUntilMaterialDir(config);
 
     for (int pair_i = 1; pair_i <= config.num_pair; ++pair_i) {
-        std::ostringstream ref_trial_id_oss;
-        ref_trial_id_oss << std::setfill('0') << std::setw(3) << config.ref_trial_id;
-
-        std::string roifile =
-            Utils::likeRoiPath(Utils::buildOutputUntilMaterialDir(config), ref_trial_id_oss.str(),
-                               config.phase_id, pair_i, ".mat");
-
-        if (!fileExists(roifile)) {
-            LOG_ERROR << "This file " << roifile
+        Utils::RefFileInfo info;
+        try {
+            info = Utils::findRefFile(dir, prefix, ref_trial_id_oss.str(), pair_i, ".mat");
+        } catch (const std::exception& e) {
+            LOG_ERROR << e.what();
+            return false;
+        }
+        if (info.path.empty()) {
+            LOG_ERROR << "This file "
+                      << Utils::likeRoiOrSeedPath(dir, prefix, ref_trial_id_oss.str(), -1, pair_i,
+                                                  ".mat")
                       << " must exist to be able to run DIC analysis in parallel."
-                      << " This file comes from Drawing Reference ROI process."
-                      << " ROI file for the stereopair " << pair_i << " from the Reference Trial "
-                      << config.ref_trial_id << " for the subject " << config.subject_id
-                      << " not found.";
+                      << " " << what << " file for the stereopair " << pair_i
+                      << " from the Reference Trial " << config.ref_trial_id
+                      << " for the subject " << config.subject_id << " not found.";
             return false;
         }
     }
@@ -131,29 +138,12 @@ bool Utils::checkROIReferences(const Config& config) {
     return true;
 }
 
+bool Utils::checkROIReferences(const Config& config) {
+    return checkRefFilesOfKind(config, "REF_MASK_", "ROI");
+}
+
 bool Utils::checkSeedReferences(const Config& config) {
-    LOG_INFO << "Checking SEED References...";
-
-    for (int pair_i = 1; pair_i <= config.num_pair; ++pair_i) {
-        std::ostringstream ref_trial_id_oss;
-        ref_trial_id_oss << std::setfill('0') << std::setw(3) << config.ref_trial_id;
-
-        std::string seedfile =
-            Utils::likeSeedPath(Utils::buildOutputUntilMaterialDir(config), ref_trial_id_oss.str(),
-                                config.phase_id, pair_i, ".mat");
-
-        if (!fileExists(seedfile)) {
-            LOG_ERROR << "This file " << seedfile
-                      << " must exist to be able to run DIC analysis in parallel."
-                      << " This file comes from Selecting the seed of ROI process."
-                      << " SEED file for the stereopair " << pair_i << " from the Reference Trial "
-                      << config.ref_trial_id << " for the subject " << config.subject_id
-                      << " not found.";
-            return false;
-        }
-    }
-
-    return true;
+    return checkRefFilesOfKind(config, "REF_SEED_", "SEED");
 }
 
 bool Utils::checkProtocolFiles(const Config& config) {
@@ -468,140 +458,22 @@ bool Utils::importRawVid(const Config& config, int trial, int stereopair, int fr
 bool Utils::importVid(const Config& config, int trial, int stereopair,
                       std::vector<std::string>& cam1Frames, std::vector<std::string>& cam2Frames,
                       int maxFrames) {
-    auto calc_ranges = [](const std::string& phase, int nLoad, int nSlide, int nRelax, int& s,
-                          int& e) {
-        if (phase == "loading") {
-            s = 1;
-            e = s + nLoad - 1;
-            return true;
-        }
-        if (phase == "slide1") {
-            s = nLoad + 1;
-            e = s + nSlide - 1;
-            return true;
-        }
-        if (phase == "relax1") {
-            s = nLoad + nSlide + 1;
-            e = s + nRelax - 1;
-            return true;
-        }
-        if (phase == "slide2") {
-            s = nLoad + nSlide + nRelax + 1;
-            e = s + nSlide - 1;
-            return true;
-        }
-        if (phase == "relax2") {
-            s = nLoad + 2 * nSlide + nRelax + 1;
-            e = s + nRelax - 1;
-            return true;
-        }
-        if (phase == "all") {
-            s = 1;
-            e = nLoad + 2 * nSlide + 2 * nRelax;
-            return true;
-        }
-        return false;
-    };
-
-    int frameStart = config.idx_frame_start;
-    int frameEnd = config.idx_frame_end;
-    int frameJump = config.frame_jump;
-
-    // Read protocol to compute ranges if available. With force_frame_window=true
-    // the config window is authoritative and the protocol is not consulted.
-    try {
-        std::string protocol_dir = Utils::buildProtocolDir(config, true, true, true, true);
-
-        auto protos = config.force_frame_window ? std::vector<std::string>{}
-                                                : Utils::findFiles(protocol_dir, "*.mat");
-        if (config.force_frame_window) {
-            LOG_INFO << "force_frame_window=true: using config frames " << frameStart << ".."
-                     << (frameEnd > 0 ? std::to_string(frameEnd) : std::string("end"))
-                     << " (jump " << frameJump << "), protocol window ignored";
-        }
-        if (!protos.empty()) {
-            std::string proto_file = protos.front();
-            mat_t* matfp = Mat_Open(proto_file.c_str(), MAT_ACC_RDONLY);
-            if (matfp) {
-                matvar_t* cond = Mat_VarRead(matfp, "cond");
-                if (cond && cond->class_type == MAT_C_STRUCT) {
-                    matvar_t* table = Mat_VarGetStructFieldByName(cond, "table", 0);
-                    matvar_t* dur = Mat_VarGetStructFieldByName(cond, "dur", 0);
-                    if (table && table->class_type == MAT_C_CELL && dur &&
-                        (dur->class_type == MAT_C_DOUBLE || dur->class_type == MAT_C_SINGLE)) {
-                        int nLoad = 0, nSlide = 0, nRelax = 0;
-                        if (dur->data && dur->nbytes >= 5 * dur->data_size) {
-                            double d3 = 0.0, d5 = 0.0;
-                            if (dur->class_type == MAT_C_DOUBLE) {
-                                const double* dd = static_cast<const double*>(dur->data);
-                                d3 = dd[2];
-                                d5 = dd[4];
-                            } else {
-                                const float* ff = static_cast<const float*>(dur->data);
-                                d3 = ff[2];
-                                d5 = ff[4];
-                            }
-                            int fps = 50;
-                            nLoad = static_cast<int>(std::round(d3 / 1e3 * fps));
-                            // Slide duration depends on dst/spd
-                            size_t ntrial = table->dims[0];
-                            size_t ncond = table->dims[1];
-                            size_t i = static_cast<size_t>(std::max(1, trial) - 1);
-                            auto cell_at = [&](size_t ii, size_t jj) -> matvar_t* {
-                                size_t idx = ii + jj * ntrial;
-                                return static_cast<matvar_t**>(table->data)[idx];
-                            };
-                            double dst = 0.0, spd = 0.0;
-                            if (ncond >= 5) {
-                                matvar_t* c_dst = cell_at(i, 4);
-                                matvar_t* c_spd = cell_at(i, 3);
-                                if (c_dst && c_dst->data) {
-                                    if (c_dst->class_type == MAT_C_DOUBLE)
-                                        dst = static_cast<const double*>(c_dst->data)[0];
-                                    else if (c_dst->class_type == MAT_C_SINGLE)
-                                        dst = static_cast<const float*>(c_dst->data)[0];
-                                }
-                                if (c_spd && c_spd->data) {
-                                    if (c_spd->class_type == MAT_C_DOUBLE)
-                                        spd = static_cast<const double*>(c_spd->data)[0];
-                                    else if (c_spd->class_type == MAT_C_SINGLE)
-                                        spd = static_cast<const float*>(c_spd->data)[0];
-                                }
-                            }
-                            if (spd > 0.0)
-                                nSlide = static_cast<int>(std::round(dst / spd * fps));
-                            else
-                                nSlide = 0;
-                            nRelax = static_cast<int>(std::round(d5 / 1e3 * fps));
-                            int s = frameStart, e = frameEnd;
-                            if (calc_ranges(config.phase_id, nLoad, nSlide, nRelax, s, e)) {
-                                frameStart = s;
-                                frameEnd = e;
-                            }
-                        }
-                    }
-                }
-                if (cond) Mat_VarFree(cond);
-                Mat_Close(matfp);
-            }
-        }
-    } catch (...) {
-        // Fallback to config frames silently
-    }
-
-    return importRawVid(config, trial, stereopair, frameStart, frameEnd, frameJump, cam1Frames,
-                        cam2Frames, maxFrames);
+    // The frame window is always the config one (dic_params.txt or the CSV row). The former
+    // protocol-derived per-phase window (loading/slide1/relax1/...) was removed on 2026-12-11.
+    return importRawVid(config, trial, stereopair, config.idx_frame_start, config.idx_frame_end,
+                        config.frame_jump, cam1Frames, cam2Frames, maxFrames);
 }
 
 bool Utils::loadROIFromMat(const Config& config, int trial, int stereopair,
                            std::string& roiJsonPath, std::string& roiMaskImagePath) {
     try {
-        std::ostringstream matname;
-        matname << config.dic_path << "/" << config.subject_id << "/" << config.material
-                << "/REF_MASK_" << std::setw(3) << std::setfill('0') << config.ref_trial_id << "_"
-                << config.phase_id << "_pair" << stereopair << ".mat";
-        std::string mat_path = matname.str();
-        if (!fileExists(mat_path)) {
+        std::ostringstream reftrial;
+        reftrial << std::setw(3) << std::setfill('0') << config.ref_trial_id;
+        const RefFileInfo ref = findRefFile(config.dic_path + "/" + config.subject_id + "/" +
+                                                config.material,
+                                            "REF_MASK_", reftrial.str(), stereopair, ".mat");
+        std::string mat_path = ref.path;
+        if (mat_path.empty() || !fileExists(mat_path)) {
             roiJsonPath.clear();
             roiMaskImagePath.clear();
             return false;
@@ -636,16 +508,16 @@ bool Utils::loadROIFromMat(const Config& config, int trial, int stereopair,
         }
         std::ostringstream jsonname;
         jsonname << config.dic_path << "/" << config.subject_id << "/" << config.material
-                 << "/REF_MASK_" << config.subject_id << "_" << config.material << "_"
-                 << config.phase_id << "_T" << trial << "_pair" << stereopair << ".json";
+                 << "/REF_MASK_" << config.subject_id << "_" << config.material << "_T"
+                 << trial << "_pair" << stereopair << ".json";
         roiJsonPath = jsonname.str();
         // If mask found, write mask image alongside JSON
         roiMaskImagePath.clear();
         if (!maskImg.empty()) {
             std::ostringstream pm;
             pm << config.dic_path << "/" << config.subject_id << "/" << config.material
-               << "/REF_MASK_" << config.subject_id << "_" << config.material << "_"
-               << config.phase_id << "_T" << trial << "_pair" << stereopair << ".png";
+               << "/REF_MASK_" << config.subject_id << "_" << config.material << "_T" << trial
+               << "_pair" << stereopair << ".png";
             if (ensure_dir(std::filesystem::path(pm.str()).parent_path().string())) {
                 cv::imwrite(pm.str(), maskImg);
                 roiMaskImagePath = pm.str();
@@ -654,7 +526,7 @@ bool Utils::loadROIFromMat(const Config& config, int trial, int stereopair,
         nlohmann::json j;
         j["trial"] = trial;
         j["pair"] = stereopair;
-        j["phase"] = config.phase_id;
+        j["ref_frame"] = ref.frame;
         j["source"] = {{"type", "mat"}, {"path", mat_path}};
         j["mask_path"] = roiMaskImagePath;
         std::ofstream ofs(roiJsonPath);
@@ -670,12 +542,13 @@ bool Utils::loadROIFromMat(const Config& config, int trial, int stereopair,
 bool Utils::loadSeedFromMat(const Config& config, int trial, int stereopair,
                             std::string& seedJsonPath) {
     try {
-        std::ostringstream matname;
-        matname << config.dic_path << "/" << config.subject_id << "/" << config.material
-                << "/REF_SEED_" << std::setw(3) << std::setfill('0') << config.ref_trial_id << "_"
-                << config.phase_id << "_pair" << stereopair << ".mat";
-        std::string mat_path = matname.str();
-        if (!fileExists(mat_path)) {
+        std::ostringstream reftrial;
+        reftrial << std::setw(3) << std::setfill('0') << config.ref_trial_id;
+        const RefFileInfo ref = findRefFile(config.dic_path + "/" + config.subject_id + "/" +
+                                                config.material,
+                                            "REF_SEED_", reftrial.str(), stereopair, ".mat");
+        std::string mat_path = ref.path;
+        if (mat_path.empty() || !fileExists(mat_path)) {
             seedJsonPath.clear();
             return false;
         }
@@ -767,14 +640,14 @@ bool Utils::loadSeedFromMat(const Config& config, int trial, int stereopair,
         }
         std::ostringstream jsonname;
         jsonname << config.dic_path << "/" << config.subject_id << "/" << config.material
-                 << "/REF_SEED_" << config.subject_id << "_" << config.material << "_"
-                 << config.phase_id << "_T" << trial << "_pair" << stereopair << ".json";
+                 << "/REF_SEED_" << config.subject_id << "_" << config.material << "_T"
+                 << trial << "_pair" << stereopair << ".json";
         seedJsonPath = jsonname.str();
         std::ofstream ofs(seedJsonPath);
         ofs << "{\n";
         ofs << "  \"trial\": " << trial << ",\n";
         ofs << "  \"pair\": " << stereopair << ",\n";
-        ofs << "  \"phase\": \"" << config.phase_id << "\",\n";
+        ofs << "  \"ref_frame\": " << ref.frame << ",\n";
         ofs << "  \"source\": { \"type\": \"mat\", \"path\": \"" << mat_path << "\" },\n";
         ofs << "  \"vars\": [";
         for (size_t i = 0; i < varnames.size(); ++i) {
@@ -1183,21 +1056,19 @@ std::string Utils::buildBaseDataPath(const Config& config, bool with_data_or_dic
     return path;
 }
 
+std::string Utils::runDirName(int run_id) {
+    std::ostringstream oss;
+    oss << "run" << std::setw(2) << std::setfill('0') << run_id;
+    return oss.str();
+}
+
 std::string Utils::buildOutputUntilTrialDir(const Config& config, int trial) {
     std::ostringstream output_ss;
     output_ss << buildBaseDataPath(config, false, false, false);
     output_ss << "/" << config.material;
+    output_ss << "/" << runDirName(config.run_id);
     output_ss << "/" << std::setw(3) << std::setfill('0') << trial;
     output_ss << "/";
-    return output_ss.str();
-}
-
-std::string Utils::buildOutputUntilPhaseDir(const Config& config, int trial) {
-    std::ostringstream output_ss;
-    output_ss << buildBaseDataPath(config, false, false, false);
-    output_ss << "/" << config.material;
-    output_ss << "/" << std::setw(3) << std::setfill('0') << trial;
-    output_ss << "/" << config.phase_id << "/";
     return output_ss.str();
 }
 
@@ -1261,19 +1132,19 @@ std::string Utils::buildCalibDir(const Config& config) {
 }
 
 std::string Utils::buildPath(const cppxdic::BaseParameters& parameters, bool with_material,
-                             bool with_trial, bool with_phase, bool with_cache) {
+                             bool with_trial, bool with_run, bool with_cache) {
     std::string path = parameters.baseResultPath + "/" + parameters.subject;
 
     if (with_material) {
         path += "/" + parameters.material;
     }
 
-    if (with_trial) {
-        path += "/" + parameters.trial;
+    if (with_run && !parameters.run.empty()) {
+        path += "/" + parameters.run;
     }
 
-    if (with_phase) {
-        path += "/" + parameters.phase;
+    if (with_trial) {
+        path += "/" + parameters.trial;
     }
 
     if (with_cache) {
@@ -1292,32 +1163,108 @@ std::string Utils::buildOutputCachePath(const cppxdic::BaseParameters& parameter
 }
 
 std::string Utils::likeRoiOrSeedPath(const std::string& path, const std::string_view& prefix,
-                                     const std::string& reftrial, const std::string& phase,
-                                     int stereopair, const std::string& extension) {
+                                     const std::string& reftrial, int frame, int stereopair,
+                                     const std::string& extension) {
     std::ostringstream oss;
-    oss << path << "/" << prefix << reftrial << "_" << phase << "_pair" << stereopair << extension;
+    oss << path << "/" << prefix << reftrial << "_fr";
+    if (frame >= 0) {
+        oss << std::setw(4) << std::setfill('0') << frame;
+    } else {
+        oss << "<NNNN>";
+    }
+    oss << "_pair" << stereopair << extension;
 
     return oss.str();
 }
 
-std::string Utils::likeRoiPath(const std::string& path, const std::string& reftrial,
-                               const std::string& phase, int stereopair,
-                               const std::string& extension) {
-    return likeRoiOrSeedPath(path, "REF_MASK_", reftrial, phase, stereopair, extension);
+std::string Utils::likeRoiPath(const std::string& path, const std::string& reftrial, int frame,
+                               int stereopair, const std::string& extension) {
+    return likeRoiOrSeedPath(path, "REF_MASK_", reftrial, frame, stereopair, extension);
 }
 
-std::string Utils::likeSeedPath(const std::string& path, const std::string& reftrial,
-                                const std::string& phase, int stereopair,
-                                const std::string& extension) {
-    return likeRoiOrSeedPath(path, "REF_SEED_", reftrial, phase, stereopair, extension);
+std::string Utils::likeSeedPath(const std::string& path, const std::string& reftrial, int frame,
+                                int stereopair, const std::string& extension) {
+    return likeRoiOrSeedPath(path, "REF_SEED_", reftrial, frame, stereopair, extension);
+}
+
+Utils::RefFileInfo Utils::findRefFile(const std::string& dir, std::string_view prefix,
+                                      const std::string& reftrial, int stereopair,
+                                      const std::string& extension) {
+    RefFileInfo info;
+    std::error_code ec;
+    if (!std::filesystem::is_directory(dir, ec)) return info;
+
+    // <prefix><reftrial>_fr<digits>_pair<k><extension>; the digits are the frame of the
+    // reference trial on which the ROI/seed was drawn.
+    auto escape = [](const std::string& t) {
+        static const std::regex special(R"([.^$|()\[\]{}*+?\\])");
+        return std::regex_replace(t, special, R"(\$&)");
+    };
+    const std::regex pat("^" + escape(std::string(prefix)) + escape(reftrial) + "_fr([0-9]+)_pair" +
+                         std::to_string(stereopair) + escape(extension) + "$");
+
+    std::vector<std::string> matches;
+    for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
+        if (!entry.is_regular_file()) continue;
+        const std::string name = entry.path().filename().string();
+        std::smatch m;
+        if (std::regex_match(name, m, pat)) {
+            matches.push_back(entry.path().string());
+            info.frame = std::stoi(m[1].str());
+        }
+    }
+    if (matches.size() > 1) {
+        std::ostringstream msg;
+        msg << "More than one " << prefix << reftrial << "_fr*_pair" << stereopair << extension
+            << " file in " << dir << " (";
+        for (std::size_t i = 0; i < matches.size(); ++i)
+            msg << (i ? ", " : "") << std::filesystem::path(matches[i]).filename().string();
+        msg << "): keep only one per reference trial and stereopair";
+        throw std::runtime_error(msg.str());
+    }
+    if (matches.size() == 1) {
+        info.path = matches.front();
+    } else {
+        info.frame = -1;
+    }
+    return info;
+}
+
+bool Utils::resolveRefFiles(cppxdic::BaseParameters& parameters, const std::string& extension) {
+    const std::string dir = buildPath(parameters, true, false, false, false);
+    RefFileInfo mask, seed;
+    try {
+        mask = findRefFile(dir, "REF_MASK_", parameters.reftrial, parameters.stereopair, extension);
+        seed = findRefFile(dir, "REF_SEED_", parameters.reftrial, parameters.stereopair, extension);
+    } catch (const std::exception& e) {
+        LOG_ERROR << e.what();
+        return false;
+    }
+    if (!mask.path.empty() && !seed.path.empty() && mask.frame != seed.frame) {
+        LOG_ERROR << "REF_MASK and REF_SEED of reference trial " << parameters.reftrial
+                  << " pair " << parameters.stereopair << " were drawn on different frames ("
+                  << mask.path << " vs " << seed.path << ")";
+        return false;
+    }
+    parameters.roifile = mask.path.empty()
+                             ? likeRoiPath(dir, parameters.reftrial, -1, parameters.stereopair, extension)
+                             : mask.path;
+    parameters.seedfile = seed.path.empty()
+                              ? likeSeedPath(dir, parameters.reftrial, -1, parameters.stereopair, extension)
+                              : seed.path;
+    parameters.ref_frame = !mask.path.empty() ? mask.frame : seed.frame;
+    return true;
 }
 
 std::string Utils::buildRoiOrSeedLikeFilePath(const cppxdic::BaseParameters& parameters,
                                               std::string reftrial, int stereopair,
                                               std::string_view prefix,
                                               const std::string& extension) {
-    return likeRoiOrSeedPath(buildPath(parameters, true, false, false, false), prefix, reftrial,
-                             parameters.phase, stereopair, extension);
+    // The REF file actually present (any frame); a non-existing placeholder if none.
+    const std::string dir = buildPath(parameters, true, false, false, false);
+    const RefFileInfo info = findRefFile(dir, prefix, reftrial, stereopair, extension);
+    if (!info.path.empty()) return info.path;
+    return likeRoiOrSeedPath(dir, prefix, reftrial, -1, stereopair, extension);
 }
 
 std::string Utils::buildRoiFilePath(const cppxdic::BaseParameters& parameters, std::string reftrial,

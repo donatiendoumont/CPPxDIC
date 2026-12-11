@@ -44,7 +44,7 @@ bool DicAnalysis::dicDeformationAnalysis(const std::vector<int>& trial_target) {
     try {
         for (int trial : trial_target) {
             // Step F works on combined 3D reconstruction, not per-pair
-            std::string output_dir = Utils::buildOutputUntilPhaseDir(config_, trial);
+            std::string output_dir = Utils::buildOutputUntilTrialDir(config_, trial);
             
             // Load DIC3Dcombined from Step E output using configured format
             auto serializer = cppxdic::DataSerializer::create(config_.data_format);
@@ -1007,7 +1007,7 @@ bool DicAnalysis::dic3DReconstruction(const std::vector<int>& trial_target) {
                 // are already computed by formatOutput (step2_dic_finish equivalent).
                 // ---------------------------------------------------------------
                 auto d_serializer = cppxdic::DataSerializer::create(config_.data_format);
-                std::string output_dir = Utils::buildOutputUntilPhaseDir(config_, trial);
+                std::string output_dir = Utils::buildOutputUntilTrialDir(config_, trial);
                 std::string dic2d_file = Utils::buildDic2DPairResultsFilePath(output_dir, cam_1, cam_2, d_serializer->extension());
                 
                 if (!std::filesystem::exists(dic2d_file)) {
@@ -1256,7 +1256,7 @@ bool DicAnalysis::dic3DReconstruction(const std::vector<int>& trial_target) {
             // Save DIC3Dcombined using configured format
             {
                 auto e_serializer = cppxdic::DataSerializer::create(config_.data_format);
-                auto output_dir = Utils::buildOutputUntilPhaseDir(config_, trial);
+                auto output_dir = Utils::buildOutputUntilTrialDir(config_, trial);
                 std::string e_out = Utils::buildDic3DCombinedFilePath(output_dir, config_.num_pair, e_serializer->extension());
                 
                 if (std::filesystem::exists(e_out)) {
@@ -1360,7 +1360,7 @@ bool DicAnalysis::run(const std::vector<int>& trial_target, const StagePlan& pla
     // Helper lambda: Check if 2D DIC outputs exist for all trials/pairs
     auto check_2d_outputs_exist = [&]() -> bool {
         for (int trial : trial_target) {
-            auto output_dir = Utils::buildOutputUntilPhaseDir(config_, trial);
+            auto output_dir = Utils::buildOutputUntilTrialDir(config_, trial);
             for (int pair = 1; pair <= config_.num_pair; ++pair) {
                 int cam1, cam2;
                 Utils::getCamerasForPair(pair, cam1, cam2);
@@ -1377,7 +1377,7 @@ bool DicAnalysis::run(const std::vector<int>& trial_target, const StagePlan& pla
     // Helper lambda: Check if 3D reconstruction outputs exist
     auto check_3d_outputs_exist = [&]() -> bool {
         for (int trial : trial_target) {
-            auto output_dir = Utils::buildOutputUntilPhaseDir(config_, trial);
+            auto output_dir = Utils::buildOutputUntilTrialDir(config_, trial);
             std::string dic3d_file = Utils::buildDic3DCombinedFilePath(output_dir, config_.num_pair, ext);
             if (!std::filesystem::exists(dic3d_file)) {
                 return false;
@@ -1389,7 +1389,7 @@ bool DicAnalysis::run(const std::vector<int>& trial_target, const StagePlan& pla
     // Helper lambda: Check if deformation analysis outputs exist
     auto check_deformation_outputs_exist = [&]() -> bool {
         for (int trial : trial_target) {
-            auto output_dir = Utils::buildOutputUntilPhaseDir(config_, trial);
+            auto output_dir = Utils::buildOutputUntilTrialDir(config_, trial);
             std::string pp_file = Utils::buildDic3DPPresultsFilePath(output_dir, config_.num_pair, config_.fileversion, ext);
             if (!std::filesystem::exists(pp_file)) {
                 return false;
@@ -1649,28 +1649,12 @@ std::vector<int> DicAnalysis::searchTrialTarget(const std::string& subject) {
 
     // Build trial indices 1..Ntrial (Matlab-style) based on filters
 
-    bool is_loading = (cfg.phase_id == "loading");
-    std::vector<int> trialnum;
-    trialnum.reserve(ntrial);
-    for (size_t i = 0; i < ntrial; ++i) trialnum.push_back(static_cast<int>(i + 1));
-
-    for (size_t ii = 0; ii < cfg.nfcond_set.size(); ++ii) {
-        int nf_set = cfg.nfcond_set[ii];
-        for (size_t jj = 0; jj < cfg.spddxlcond_set.size(); ++jj) {
-            double spd_set = cfg.spddxlcond_set[jj];
-
-            for (size_t i = 0; i < ntrial; ++i) {
-                bool pass = true;
-                if (is_loading) {
-                    bool dir_ok = (dircol[i] == "Ubnf" || dircol[i] == "Rbnf");
-                    bool nf_ok = std::fabs(nfcol[i] - nf_set) < 1e-6;
-                    bool spd_ok = std::fabs(spdcol[i] - spd_set) < 1e-9;
-                    pass = dir_ok && nf_ok && spd_ok;
-                }
-                if (pass) trials.push_back(trialnum[i]);
-            }
-        }
-    }
+    // Since 2026-12-11 (no phase any more) every trial of the protocol is kept, once.
+    // The former "loading" filter (dir Ubnf/Rbnf + nfcond_set + spddxlcond_set) is gone;
+    // the former non-loading branch added each trial once per nf x speed combination.
+    (void)dircol;
+    (void)nfcol;
+    for (size_t i = 0; i < ntrial; ++i) trials.push_back(static_cast<int>(i + 1));
 
     // Clean up
     if (cond) Mat_VarFree(cond);

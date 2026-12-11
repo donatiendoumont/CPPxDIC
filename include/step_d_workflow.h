@@ -97,7 +97,7 @@ private:
      * @param stereopair Stereo pair number
      * @param reftrial Reference trial ID
      */
-    void setupBaseParameters(const std::string& trial, 
+    bool setupBaseParameters(const std::string& trial, 
                             int stereopair,
                             const std::string& reftrial);
     
@@ -114,7 +114,7 @@ private:
     bool loadProtocol();
     
     /**
-     * Determine reference trial based on phase and conditions
+     * Determine reference trial based on the protocol conditions (nf, direction)
      * 
      * @param trial Current trial ID
      * @return Reference trial ID
@@ -129,13 +129,15 @@ private:
      * @param cam_first_raw Output: first camera frames
      * @param cam_second_raw Output: second camera frames
      * @param maxFrames Limit to the first N selected frames (0 = all)
+     * @param startFrame First frame to import (> 0 replaces idx_frame_start, e.g. the REF frame)
      * @return Success status
      */
     bool importVideoFrames(const std::string& trial,
                           int stereopair,
                           std::vector<cv::Mat>& cam_first_raw,
                           std::vector<cv::Mat>& cam_second_raw,
-                          int maxFrames = 0);
+                          int maxFrames = 0,
+                          int startFrame = -1);
     
     /**
      * Perform image saturation

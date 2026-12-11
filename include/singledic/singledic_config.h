@@ -13,7 +13,7 @@
  * Vik's on-disk layout is `<base>/data/vid/<subject>/<bloc>/<trial>.mp4` for
  * inputs and `<base>/analysis/<subject>/<bloc>/<trial>/` for results, keyed by
  * (subject, bloc, trial) instead of the stereo pipeline's
- * (subject, material, trial, phase, pair). Rather than editing the shared
+ * (subject, material, run, trial, pair). Rather than editing the shared
  * `Config` (top-level include/config.h) to add this layout, this adapter WRAPS
  * a `Config` and derives a single-camera sub-path scheme on top of it. The
  * underlying `Config` still owns all DIC/ncorr/visualisation parameters, so
@@ -146,7 +146,7 @@ public:
      *        (ROIManager, ImageProcessor, MatWriter) can be reused unchanged.
      *
      * Maps the single-camera identity onto the stereo struct's fields:
-     *   material <- bloc, stereopair <- 1, phase <- tracking_dir,
+     *   material <- bloc, stereopair <- 1 (tracking_dir stays in this struct),
      *   cam_1 = cam_2 <- 1 (single camera).
      */
     cppxdic::BaseParameters toBaseParameters() const {
@@ -158,7 +158,6 @@ public:
         bp.material = bloc; // reuse 'material' slot for bloc
         bp.trial = trial;
         bp.stereopair = 1;       // single camera => single (degenerate) pair
-        bp.phase = tracking_dir; // reuse 'phase' slot for tracking direction
         bp.reftrial = reftrial;
         bp.roifile = roiFile();
         bp.matchingfile = matchingFile();

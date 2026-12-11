@@ -146,7 +146,7 @@ int main(int argc, char* argv[]) {
             return 1;
         }
 
-        // Load base configuration (paths, phase, nf/spd condition sets, etc.).
+        // Load base configuration (paths, nf/spd condition sets, etc.).
         Config config;
         config.loadFromDicParamsFile(dic_params_file);
         config.loadFromNcorrParamsFile(ncorr_params_file);

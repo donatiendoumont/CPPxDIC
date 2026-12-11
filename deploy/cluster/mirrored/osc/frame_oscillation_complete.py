@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """
 frame_oscillation_complete.py - build a staged subject_trial CSV (frame indices only) for the
-OSCILLATION project. Same as frame_standard_complete.py (movement numbers in the `phase` column,
+OSCILLATION project. Same as frame_standard_complete.py (movement numbers in the `mov` column,
 trials expanded, source CSV never modified), plus the number of oscillations to keep.
 
 SOURCE CSV columns (by header name, any order):
-    subject, trial, phase, nbr_osc, idx_frame_start, idx_frame_end, frame_jump
-  phase    MovNo of the protocol to keep: 4 | 3+4 | 3:5 | 3+osc ... ('osc' = the oscillation
-           movement; an empty cell = --phase, default 'osc'). Same syntax as the standard script.
+    subject, trial, mov, nbr_osc, idx_frame_start, idx_frame_end, frame_jump
+  mov      MovNo of the protocol to keep: 4 | 3+4 | 3:5 | 3+osc ... ('osc' = the oscillation
+           movement; an empty cell = --mov, default 'osc'). Same syntax as the standard script.
+           (Renamed from `phase` on 2026-12-11; a `phase` header is refused.)
   nbr_osc  number of oscillations to keep (optional). Empty = all the oscillations of the
            protocol, i.e. the Nosc column of the protocol (read on the first row of the trial).
 
@@ -22,7 +23,7 @@ the Matlab get_protocol_frame_rolling:
     floor(NrOfCycles * nbr_osc * FpsCam / 1e3) frames from its first frame. The movements AFTER
   the oscillation still start after all Nosc oscillations (that is where they really are in the
   video), so nbr_osc < Nosc is only accepted when the oscillation movement is the LAST movement
-  of the window (e.g. phase = 3+osc, not osc+5).
+  of the window (e.g. mov = 3+osc, not osc+5).
   nbr_osc greater than Nosc is an error; nbr_osc is ignored (with a warning) when the oscillation
   movement is not in the window.
 
@@ -39,6 +40,7 @@ under speckles/<material>), e.g.:
 
 CHANGELOG
 2026-11-18  created (Relative=2 oscillation movement, nbr_osc, Nosc from the protocol)
+2026-12-11  column `phase` renamed `mov`, option --phase renamed --mov
 """
 
 import math
@@ -81,7 +83,7 @@ def oscillation_window(proto, trial, row, args):
         if nbr > nosc:
             raise RuntimeError(f"nbr_osc={nbr} is larger than Nosc={nosc} of the protocol")
 
-    text = (row["phase"] or "").strip() or (args.phase or "")
+    text = (row["mov"] or "").strip() or (args.mov or "")
     movs = std.parse_movs(re.sub(r"\bosc\b", str(omov), text, flags=re.IGNORECASE))
 
     layout = std.build_layout(tr, repeat=lambda r: nosc if r is orow else 1)
@@ -92,7 +94,7 @@ def oscillation_window(proto, trial, row, args):
             if omov != max(movs):
                 raise RuntimeError(
                     f"nbr_osc={nbr} < Nosc={nosc} needs the oscillation movement ({omov}) to be "
-                    f"the last movement of the window (phase={text})")
+                    f"the last movement of the window (mov={text})")
             seg = next(s for s in layout["seq"] if s["mov"] == omov)
             n_keep = int(math.floor(float(orow["NrOfCycles"]) * nbr * layout["fps"] / 1e3))
             if n_keep < 1:
@@ -100,20 +102,21 @@ def oscillation_window(proto, trial, row, args):
             w["end"] = seg["start"] + n_keep - 1
     elif cell != "":
         warnings.append(f"nbr_osc={cell} ignored: the oscillation movement ({omov}) is not in "
-                        f"the window (phase={text})")
+                        f"the window (mov={text})")
     w.update(movs=movs, layout=layout, warnings=warnings,
              label="mov " + "+".join(map(str, movs)) + f"; osc=mov{omov} {nbr}/{nosc}")
     return w
 
 
 def main():
-    ap = std.make_parser(__doc__.split("\n\n")[0], phase_default="osc",
-                         phase_help="('osc' = the oscillation movement, Relative = 2)")
+    ap = std.make_parser(__doc__.split("\n\n")[0], mov_default="osc",
+                         mov_help="('osc' = the oscillation movement, Relative = 2)")
     args = ap.parse_args()
+    std.check_renamed_options(ap, args)
     try:
-        std.parse_movs(re.sub(r"\bosc\b", "1", args.phase, flags=re.IGNORECASE))
+        std.parse_movs(re.sub(r"\bosc\b", "1", args.mov, flags=re.IGNORECASE))
     except ValueError as e:
-        ap.error(f"--phase: {e}")
+        ap.error(f"--mov: {e}")
     std.run_pipeline(args, ap, oscillation_window, OSC_COLUMNS, extra_cols=["nbr_osc"])
 
 

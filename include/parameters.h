@@ -28,8 +28,9 @@ struct BaseParameters {
     std::string material;
     std::string trial;
     int stereopair;
-    std::string phase;
+    std::string run;        // run folder name, e.g. "run01" (empty = no run level)
     std::string reftrial;
+    int ref_frame = -1;     // frame of the REF_MASK/REF_SEED files (fr<NNNN>), -1 = none found
     
     // File paths
     std::string roifile;

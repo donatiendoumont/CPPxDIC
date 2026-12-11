@@ -307,7 +307,7 @@ int main(int argc, char** argv) {
     // =====================================================================
     // 2. Ensure DIC3Dcombined .bin exists (Step F reads binary, not .mat)
     // =====================================================================
-    std::string output_dir = Utils::buildOutputUntilPhaseDir(config, config.ref_trial_id);
+    std::string output_dir = Utils::buildOutputUntilTrialDir(config, config.ref_trial_id);
     std::string bin_path = Utils::buildDic3DCombinedFilePath(output_dir, config.num_pair, ".bin");
     
     std::string matlab_combined = test_root + "/matlab_reference/DIC3Dcombined_matlab.mat";

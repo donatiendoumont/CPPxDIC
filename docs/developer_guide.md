@@ -103,7 +103,7 @@ Every key in `config/default.cfg` mirrors a field in `include/config.h` and is d
 with a one-line comment there. Categories: global (`num_pair`, `frictional_conditions`,
 sampling frequencies), paths (`base_path`, `data_path`, `dic_path`), processing flags
 (`automatic_process`, `parallel_processing`, `debug_mode`), DIC selection (`subject_id`,
-`phase_id`, `material_id`, frame range), step-level params (`step_d_*`, `step_e_*`,
+`material_id`, `run_id`, frame range), step-level params (`step_d_*`, `step_e_*`,
 `step_f_*`), NCorr params (`scalefactor`, `interp`, `cutoff_*`, …), and visualization params
 (export formats, colormap, video, stats). See the [User Guide](user_guide.md#parameter-reference)
 for the user-facing parameter table.

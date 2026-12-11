@@ -7,24 +7,25 @@
 #   ./frame_oscillation_complete.sh [csv] [extra options]
 #     csv   : subject_trial.csv to complete   (required, no default)
 #   Data folder: $DATA_ROOT, else $DATA_DIR/rawdata (DATA_DIR is already exported).
-#   Extra options are passed to the Python script (--dry-run, --force, --verbose, --phase ...).
+#   Extra options are passed to the Python script (--dry-run, --force, --verbose, --mov ...).
 #   frame_jump is NOT an option: write it in the `frame_jump` column of the CSV
 #   (an empty cell = the value of dic_params.txt).
 #
 # Examples:
 #   ./frame_oscillation_complete.sh $PROJECT_DIR/subject_trial.csv
 #   ./frame_oscillation_complete.sh $PROJECT_DIR/subject_trial.csv --dry-run --verbose
-#   ./frame_oscillation_complete.sh my.csv --phase 3+osc  # loading + oscillation where empty
+#   ./frame_oscillation_complete.sh my.csv --mov 3+osc    # loading + oscillation where empty
 #
 # SOURCE CSV (never modified), columns read by header name:
-#   subject,trial[,phase][,nbr_osc][,idx_frame_start,idx_frame_end,frame_jump]
+#   subject,trial[,mov][,nbr_osc][,idx_frame_start,idx_frame_end,frame_jump]
 #   - trial   : 5 | 1:3 | 1:2:9 | [1,2,7,8] | [1:3,7]  -> expanded to one row per trial
-#   - phase   : MovNo to keep: 4 | 3+4 | 3:5 ; the word `osc` = the oscillation movement (the
-#               one with Relative = 2). Empty cell = --phase (default: osc).
+#   - mov     : MovNo to keep: 4 | 3+4 | 3:5 ; the word `osc` = the oscillation movement (the
+#               one with Relative = 2). Empty cell = --mov (default: osc). (Renamed from
+#               `phase` on 2026-12-11; a `phase` header is refused.)
 #   - nbr_osc : number of oscillations to keep (empty = Nosc of the protocol, i.e. all). The
 #               oscillation movement lasts NrOfCycles * Nosc ms; with nbr_osc < Nosc the window
 #               stops after NrOfCycles * nbr_osc ms, which requires the oscillation movement to be
-#               the last movement of the window (phase=osc or 3+osc, not osc+5).
+#               the last movement of the window (mov=osc or 3+osc, not osc+5).
 #   - frame_jump : copied as is to the staged CSV
 # The result goes to <csv>_staged.csv (next to the source) and contains ONLY the index
 # columns: subject,trial,idx_frame_start,idx_frame_end,frame_jump. (Details: docstring of
@@ -38,6 +39,7 @@
 #
 # CHANGELOG
 # 2026-11-18  created from frame_rolling_complete_csv.sh
+# 2026-12-11  column `phase` renamed `mov`, option --phase renamed --mov
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

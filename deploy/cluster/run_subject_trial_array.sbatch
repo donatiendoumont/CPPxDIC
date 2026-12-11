@@ -32,10 +32,14 @@
 #       sbatch --array=1-${N} run_subject_trial_array.sbatch
 #   gen_subject_trial also prints the exact "--array=1-N" line to use.
 #
+# RUN NUMBER (required since 2026-12-11): RUN_ID=<1..99> is passed to cppxdic --run, so the
+#   results go to <output>/<subject>/<material>/run<NN>/<trial>/. submit_csv.sh --run <NN>
+#   exports it; give it on the sbatch line with --export=ALL,...,RUN_ID=$RUN_ID.
+#
 # USAGE:
 #   N=$(grep -vcE '^\s*(#|subject,|$)' subject_trial.csv)
 #   sbatch --array=1-${N} \
-#          --export=ALL,SUBJECT_TRIAL_CSV=subject_trial.csv \
+#          --export=ALL,SUBJECT_TRIAL_CSV=subject_trial.csv,RUN_ID=1 \
 #          deploy/cluster/run_subject_trial_array.sbatch
 # =============================================================================
 #SBATCH --job-name=cppxdic-st
@@ -55,6 +59,7 @@ SINGULARITY_IMAGE="${SINGULARITY_IMAGE:-}" # optional .sif; if set, run via sing
 WORKDIR="${WORKDIR:-$PWD}"                  # dir containing the CSV + *_params.txt
 DATA_DIR="${DATA_DIR:-}"                    # host input tree  -> /data   (container)
 OUTPUT_DIR="${OUTPUT_DIR:-}"                # host output tree -> /output (container)
+RUN_ID="${RUN_ID:-}"                        # run number 1..99 (required): results in run<NN>/
 
 mkdir -p logs
 cd "${WORKDIR}"
@@ -82,9 +87,13 @@ if [[ ! -f "${SUBJECT_TRIAL_CSV}" ]]; then
     echo "ERROR: CSV not found: ${SUBJECT_TRIAL_CSV}" >&2
     exit 1
 fi
+if [[ -z "${RUN_ID}" ]]; then
+    echo "ERROR: RUN_ID is not set (submit_csv.sh --run <NN>, then --export=ALL,...,RUN_ID=\$RUN_ID)" >&2
+    exit 1
+fi
 
 echo "Array task ${SLURM_ARRAY_TASK_ID} / job ${SLURM_ARRAY_JOB_ID}"
-echo "CSV=${SUBJECT_TRIAL_CSV} -> selecting data row ${SLURM_ARRAY_TASK_ID}"
+echo "CSV=${SUBJECT_TRIAL_CSV} -> selecting data row ${SLURM_ARRAY_TASK_ID}, run ${RUN_ID}"
 
 # cppxdic reads SLURM_ARRAY_TASK_ID itself, skips the header, and picks the Nth
 # (subject, trial) data row -- setting both subject and trial for this task.
@@ -92,7 +101,7 @@ if [[ -n "${SINGULARITY_IMAGE}" ]]; then
     echo "Image=${SINGULARITY_IMAGE}  Binds=${BIND_ARGS[*]:-none}"
     singularity exec ${BIND_ARGS[@]+"${BIND_ARGS[@]}"} \
         --env SLURM_ARRAY_TASK_ID="${SLURM_ARRAY_TASK_ID}" \
-        "${SINGULARITY_IMAGE}" cppxdic --subject-trial-csv "${SUBJECT_TRIAL_CSV}"
+        "${SINGULARITY_IMAGE}" cppxdic --subject-trial-csv "${SUBJECT_TRIAL_CSV}" --run "${RUN_ID}"
 else
-    "${CPPXDIC_BIN}" --subject-trial-csv "${SUBJECT_TRIAL_CSV}"
+    "${CPPXDIC_BIN}" --subject-trial-csv "${SUBJECT_TRIAL_CSV}" --run "${RUN_ID}"
 fi

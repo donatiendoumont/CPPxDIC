@@ -29,9 +29,20 @@ generic default (image defaults, other modes): the parameters actually used are 
 source ~/CPPxDIC/deploy/cluster/mirrored/osc/project.env      # no default project: choose one in each shell
 bash ~/CPPxDIC/deploy/cluster/stage_videos.sh --src-root $RAW_DIR --dst-root $DATA_DIR --subject NC_osc          # dry run
 cp $PROJECT_DIR/template_osc.csv $PROJECT_DIR/subject_trial.csv && nano $PROJECT_DIR/subject_trial.csv
-source ~/CPPxDIC/deploy/cluster/submit_csv.sh $PROJECT_DIR/subject_trial.csv     # the CSV is always given; sets CSV and N
+source ~/CPPxDIC/deploy/cluster/submit_csv.sh $PROJECT_DIR/subject_trial.csv --run 1   # CSV and run number always given; sets CSV, N, RUN_ID
 cd ~/CPPxDIC && sbatch --array=1-${N} --cpus-per-task=8 --mem=16G --time=02:00:00 \
-    --export=ALL,SUBJECT_TRIAL_CSV=$CSV,WORKDIR=$CONFIG_DIR deploy/cluster/run_subject_trial_array.sbatch
+    --export=ALL,SUBJECT_TRIAL_CSV=$CSV,WORKDIR=$CONFIG_DIR,RUN_ID=$RUN_ID deploy/cluster/run_subject_trial_array.sbatch
 ```
+
+Results: `$OUTPUT_DIR/<subject>/<material>/run<NN>/<trial>/mirrored_pair<k>/`. `submit_csv.sh` keeps a trace of
+each run (source CSV, staged CSV, `configs/`) in `run<NN>/` and refuses a `run<NN>` that already holds another
+staged CSV. The movements to track are in the CSV column `mov` (called `phase` before 2026-12-11; an old
+`phase` header is refused).
+
+Reference files, at material level and shared by all runs: `REF_MASK_<ref trial>_fr<NNNN>_pair<k>.mat` and
+`REF_SEED_<ref trial>_fr<NNNN>_pair<k>.mat`, `fr<NNNN>` = frame of the reference trial on which the ROI and seed
+were drawn. When the current trial or its first frame differs, the REF image is matched to the first image of the
+trial (ncorr) and the ROI/seed are moved; control image `check_match_ref_pair<k>.png`. A failed matching stops
+the pair with an error (no silent fallback).
 
 A shell keeps the variables of the last `project.env` it sourced: check with `echo $PROJECT_NAME`.

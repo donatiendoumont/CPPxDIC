@@ -207,7 +207,7 @@ Video names look like `slip_and_roll_DD3_001_2006_050_trial003_cam_1.mp4`; the n
 
 ### A9. Copy the reference files (REF_MASK and REF_SEED)
 
-Principle: the ROI mask and the seed point of each camera pair come from your MATLAB preparation (block 1). They must be on the cluster before the job: one pair of files per camera pair, named `REF_MASK_<trial>_whole_slide_pair<k>.mat` and `REF_SEED_<trial>_whole_slide_pair<k>.mat`, in:
+Principle: the ROI mask and the seed point of each camera pair come from your MATLAB preparation (block 1). They must be on the cluster before the job: one pair of files per camera pair, named `REF_MASK_<trial>_fr<NNNN>_pair<k>.mat` and `REF_SEED_<trial>_fr<NNNN>_pair<k>.mat`, in:
 
 ```text
 $OUTPUT_DIR/<subject>/glass/
@@ -215,18 +215,28 @@ $OUTPUT_DIR/<subject>/glass/
 
 - `<trial>` is the **reference trial** (the trial on which you drew the mask and the seed), written in the file name with 3 digits (`001`).
 - `pair<k>` is the **camera pair number** (`pair1`, `pair3`, ...): one mask and one seed per pair.
-- The phase in the name is always `whole_slide`, whatever the phase you track: it is a leftover of the code, keep it as it is.
+- `fr<NNNN>` is the **frame of the reference trial on which you drew** the mask and the seed, with 4 digits (`fr0016` = frame 16). See [Reference frame of the ROI](#reference-frame-of-the-roi) below.
+- One `REF_MASK` and one `REF_SEED` per (reference trial, pair), with the **same frame**. Two `REF_MASK` files for the same pair (two different frames) stop the job with an error that lists them.
 - The folder is `glass` (also a leftover, but the program reads it).
 
 (`$OUTPUT_DIR` exists once your project is created, [Part B](#part-b-create-your-project-from-the-template). Create the folder with `mkdir -p`, then `scp` the files into it.) Example of a real folder:
 
 ```text
-REF_MASK_001_whole_slide_pair1.mat    REF_SEED_001_whole_slide_pair1.mat
-REF_MASK_001_whole_slide_pair3.mat    REF_SEED_001_whole_slide_pair3.mat
+REF_MASK_001_fr0016_pair1.mat    REF_SEED_001_fr0016_pair1.mat
+REF_MASK_001_fr0016_pair3.mat    REF_SEED_001_fr0016_pair3.mat
 ...
 ```
 
 A camera pair without its two files fails alone; the other pairs of the trial still run.
+
+#### Reference frame of the ROI
+
+The program tracks each trial from its own first frame (`idx_frame_start`, from the CSV or `dic_params.txt`). The ROI and the seed were drawn on another image: frame `fr<NNNN>` of the reference trial. So, for each pair:
+
+- **same trial and same frame** (the trial is the reference trial and its first frame is `fr<NNNN>`): the ROI and the seed are used as they are;
+- **otherwise**: the program first matches the reference image (reference trial, frame `fr<NNNN>`, first view of the pair) to the first image of the current trial with ncorr, and moves the ROI and the seed with that displacement. It then writes `check_match_ref_pair<k>.png` in the results folder (reference image with its ROI on the left, first image of the trial with the moved ROI on the right): open it to check that the ROI sits on the same skin area. If this matching fails, the pair stops with an error; the program never falls back to the ROI that was not moved.
+
+The log shows both frames on the `REF files:` line, for example `(fr_ref=16, trial 003 fr_cur=40) -> REF frame matched to the current trial`.
 
 > **Where you are now (end of Part A).** Your account, VS Code workspace, code, container image and shell variables are ready, and your raw data and `REF_*` files are in the globalscratch. This part is done **once**. No project exists yet, so nothing can be launched.
 >
@@ -333,7 +343,7 @@ If two acquisitions share a trial number, the script stops and tells you; the op
 
 **You are here: block 3, CSV.**
 
-Principle: one CSV says which subject, trial and phase to process. You copy the template and edit the copy (the template itself is never changed):
+Principle: one CSV says which subject, trial and movement(s) to process. You copy the template and edit the copy (the template itself is never changed):
 
 ```bash
 cp $PROJECT_DIR/template_project.csv $PROJECT_DIR/subject_trial.csv
@@ -342,7 +352,7 @@ cp $PROJECT_DIR/template_project.csv $PROJECT_DIR/subject_trial.csv
 Open `subject_trial.csv` in VS Code (Explorer → click on the file). The template looks like this:
 
 ```text
-subject,trial,phase,frame_jump
+subject,trial,mov,frame_jump
 my_subject,1:3,4,
 my_subject,"[5,7]",3+4,2
 ```
@@ -351,10 +361,10 @@ my_subject,"[5,7]",3+4,2
 |---|---|
 | `subject` | the subject folder name |
 | `trial` | `5`, `1:3` (range), or `"[1,2,7]"` (list, **between quotes**) ; one row per trial is generated |
-| `phase` | the movement number(s) of the protocol to keep: `4`, `3+4`, `3:5` |
+| `mov` | the movement number(s) of the protocol to keep: `4`, `3+4`, `3:5` (this column was called `phase` before 2026-12-11; a CSV with a `phase` header is refused: rename it `mov`) |
 | `frame_jump` | `1` = every image, `2` = one image out of two; empty = value of `dic_params.txt` |
 
-Every column, the named phases of other protocols and the oscillation options are described in [useful_bash_line_command_en.md](useful_bash_line_command_en.md) (section "CSV columns").
+Every column, the named movements of other protocols (loading, slide, ...) and the oscillation options are described in [useful_bash_line_command_en.md](useful_bash_line_command_en.md) (section "CSV columns").
 
 📷 `10_csv_in_vscode`.
 
@@ -362,19 +372,23 @@ Every column, the named phases of other protocols and the oscillation options ar
 
 **You are here: block 3, frame windows.**
 
-Principle: the script reads your CSV and the protocol copied in C2, computes the first and last frame of each trial, and writes a second CSV `*_staged.csv` next to yours. It also sets two variables, `CSV` and `N` (the number of trials), used by the next command. Always give the CSV explicitly.
+Principle: the script reads your CSV and the protocol copied in C2, computes the first and last frame of each trial, and writes a second CSV `*_staged.csv` next to yours. It also sets three variables, `CSV`, `N` (the number of trials) and `RUN_ID`, used by the next command. Always give the CSV and the **run number** explicitly.
 
 ```bash
-source ~/CPPxDIC/deploy/cluster/submit_csv.sh $PROJECT_DIR/subject_trial.csv
+source ~/CPPxDIC/deploy/cluster/submit_csv.sh $PROJECT_DIR/subject_trial.csv --run 1
 ```
+
+The run number (`--run`, 1 to 99) names the results folder `run01`, `run02`, ...: two runs of the same trials (for example with other frame windows) never overwrite each other. The script copies your CSV, the staged CSV and `configs/` into `$OUTPUT_DIR/<subject>/glass/run<NN>/` as a trace of what was run. It refuses a run number whose folder already holds another staged CSV (choose a new number); the same CSV is accepted (resubmission).
 
 ```text
 Frame script: /home/.../deploy/cluster/frame_standard_complete.sh
 Step 1: 5 (subject, trial) row(s) after expansion (2 trial cell(s) expanded).
   ...
 Written: .../mirrored/<project>/subject_trial_staged.csv
+Run trace: .../analysis/<project>/<subject>/glass/run01
 CSV=.../mirrored/<project>/subject_trial_staged.csv
 N=5
+RUN_ID=1  (results in run01/)
 ```
 
 (Real output also shows the frame windows found in the protocol. The example above is the template's trial expansion.) `N` must equal the number of trials you want.
@@ -392,7 +406,7 @@ Edit your CSV so it has a single trial, rerun C4 (so `N=1`) and run C6. A first 
 Principle: one job array, one task per trial. The number of CPUs must match `step_d_total_threads` in `dic_params.txt` (8 by default). The time limit is per task.
 
 ```bash
-cd ~/CPPxDIC && sbatch --array=1-${N} --cpus-per-task=8 --mem=16G --time=02:00:00 --export=ALL,SUBJECT_TRIAL_CSV=$CSV,WORKDIR=$CONFIG_DIR deploy/cluster/run_subject_trial_array.sbatch
+cd ~/CPPxDIC && sbatch --array=1-${N} --cpus-per-task=8 --mem=16G --time=02:00:00 --export=ALL,SUBJECT_TRIAL_CSV=$CSV,WORKDIR=$CONFIG_DIR,RUN_ID=$RUN_ID deploy/cluster/run_subject_trial_array.sbatch
 ```
 
 ```text
@@ -420,14 +434,14 @@ Read a log from VS Code (open `~/CPPxDIC/logs/cppxdic_st_<jobid>_<task>.out`). A
 
 ```text
 [INFO ] [SLURM array] task 1 -> subject <subject>, trial 1
-[INFO ] Subject: <subject>, Phase: whole_slide, Material: glass, Stereo Pairs: 4
+[INFO ] Subject: <subject>, Run: run01, Material: glass, Stereo Pairs: 4
 [INFO ] Pairs: [1,3,5,7]
 ```
 
 and a finished task ends with:
 
 ```text
-[INFO ] --- pair 7 done; results in /output/<subject>/glass/001/whole_slide/mirrored_pair7 ---
+[INFO ] --- pair 7 done; results in /output/<subject>/glass/run01/001/mirrored_pair7 ---
 [INFO ] Mirrored-camera analysis completed.
 [INFO ] End of script
 ```
@@ -452,10 +466,11 @@ sacct -X -j <jobid> -o JobID,State,Elapsed,ExitCode
 
 **You are here: block 5 (results on the cluster).**
 
-Results are in `$OUTPUT_DIR/<subject>/glass/<trial>/whole_slide/mirrored_pair<k>/`, one folder per camera pair:
+Results are in `$OUTPUT_DIR/<subject>/glass/run<NN>/<trial>/mirrored_pair<k>/`, one folder per camera pair:
 
 ```text
 check_match_pair7.png
+check_match_ref_pair7.png          (only when the trial or frame differs from the REF)
 dic_info_data_target_pair7.mat
 myDIC2DpairResults_C_8_C_7.mat
 ncorr7.bin  ncorr8.bin  ncorr87.bin
@@ -476,9 +491,9 @@ export CLUSTER_HOST=lemaitre4 CLUSTER_USER=<login> CLUSTER_REMOTE_ROOT=/globalsc
 ./copy_results_from_cluster.sh -e <subject> -d /d/data/results -t all -b
 ```
 
-(`-b` skips the large `ncorr*.bin` files; `-n` lists what would be copied without copying.) More options in the header of the script.
+(`-b` skips the large `ncorr*.bin` files; `-n` lists what would be copied without copying; `-R 2` copies only `run02`, default all runs.) More options in the header of the script.
 
-> **Where you are now (end of Part C).** Your trials ran, the results are in `$OUTPUT_DIR/<subject>/glass/<trial>/` on the cluster and, after C9, a copy is on your PC. The cluster part of the pipeline (blocks 3 to 5) is finished for these trials.
+> **Where you are now (end of Part C).** Your trials ran, the results are in `$OUTPUT_DIR/<subject>/glass/run<NN>/<trial>/` on the cluster and, after C9, a copy is on your PC. The cluster part of the pipeline (blocks 3 to 5) is finished for these trials.
 >
 > **What you can do from now on:**
 > - on your PC: 3D reconstruction, strain and post-processing (blocks 7 to 9 of the diagram; not covered here);
@@ -547,6 +562,9 @@ Rules of thumb:
 |---|---|---|
 | `ERROR: GLOBALSCRATCH is not set` | the variable is missing | log in again; check `echo $GLOBALSCRATCH` |
 | `ERROR: give the source CSV` | `submit_csv.sh` needs the CSV | add `$PROJECT_DIR/subject_trial.csv` |
+| `ERROR: give the run number` | `submit_csv.sh` needs `--run` | add `--run 1` (or the next free number) |
+| `... already holds another staged CSV` | this `run<NN>` was used with another CSV | choose another `--run` number |
+| `column 'phase' ... was renamed 'mov'` | old CSV header | rename the column `phase` to `mov` |
 | `ERROR: FRAME_SCRIPT is not set` | no project activated in this terminal | run C1 |
 | `TIMEOUT` in `sacct` | the task hit the `--time` limit | resubmit **only those tasks** with a larger limit: `--array=10,11 --time=04:00:00` (same other options). Finished pairs are kept (checkpoints `ncorr*.bin`). |
 | `could not seed the segment` in the `.err` of a task | the seed point is refused by the quality gate at the start of a tracking segment | open the control image; if the seed is badly placed, redo it in MATLAB; otherwise raise `cutoff_max_corrcoef` ([Part D](#part-d-adjust-the-parameters)) and delete that trial's `mirrored_pair*`. |
@@ -571,7 +589,7 @@ Save them in `images/` with these names, then add `![...](images/NN_name.png)` w
 | `08_stage_dry_run.png` | C2 | the dry-run summary (`Matched: … skipped: 0`) |
 | `09_project_env_echo.png` | B | `source project.env` and its line |
 | `10_csv_in_vscode.png` | C3 | the CSV open in VS Code |
-| `11_submit_csv_output.png` | C4 | the `CSV=` and `N=` lines |
+| `11_submit_csv_output.png` | C4 | the `CSV=`, `N=` and `RUN_ID=` lines |
 | `12_sbatch_squeue.png` | C6 | `Submitted batch job` and `squeue --me` |
 | `13_log_pairs_line.png` | C7 | the log with `Pairs: [1,3,5,7]` |
 | `14_check_match_png_in_vscode.png` | C8 | a `check_match_pair*.png` open in the editor |

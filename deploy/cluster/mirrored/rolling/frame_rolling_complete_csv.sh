@@ -1,12 +1,12 @@
 #!/bin/bash
 # frame_rolling_complete_csv.sh - fill idx_frame_start / idx_frame_end of subject_trial.csv from
-# the protocol .tsv (slide + relax phases by default), by calling frame_rolling_complete_csv.py.
+# the protocol .tsv (slide + relax movements by default), by calling frame_rolling_complete_csv.py.
 #
 # Usage:
 #   ./frame_rolling_complete_csv.sh [csv] [extra options]
 #     csv   : subject_trial.csv to complete   (required, no default)
 #   Data folder: $DATA_ROOT, else $DATA_DIR/rawdata (DATA_DIR is already exported).
-#   Extra options are passed to the Python script (--dry-run, --force, --verbose, --phase ...).
+#   Extra options are passed to the Python script (--dry-run, --force, --verbose, --mov ...).
 #   frame_jump is NOT an option: write it in the `frame_jump` column of the CSV
 #   (an empty cell = the value of dic_params.txt).
 #
@@ -16,15 +16,16 @@
 #   ./frame_rolling_complete_csv.sh my.csv --verbose      # another CSV
 #
 # SOURCE CSV (never modified), columns read by header name:
-#   subject,trial[,phase][,idx_frame_start,idx_frame_end,frame_jump]
+#   subject,trial[,mov][,idx_frame_start,idx_frame_end,frame_jump]
 #   - trial : 5 | 1:3 | 1:2:9 | [1,2,7,8] | [1:3,7]  -> expanded to one row per trial
-#   - phase : loading | slide (sliding) | relax | unloading | combination with '+',
-#             e.g. slide+relax (default when empty, or --phase) | all
+#   - mov   : loading | slide (sliding) | relax | unloading | combination with '+',
+#             e.g. slide+relax (default when empty, or --mov) | all
+#             (column renamed from `phase` on 2026-12-11; a `phase` header is refused)
 #   - frame_jump : copied as is to the staged CSV
 # The result goes to <csv>_staged.csv (next to the source) and contains ONLY the index
 # columns: subject,trial,idx_frame_start,idx_frame_end,frame_jump. Cells idx_frame_start/end
 # already filled in the source are kept as typed (--force overwrites). --expand-only does only
-# the trial expansion (no protocol read, phase column kept).
+# the trial expansion (no protocol read, mov column kept).
 #
 # Protocol folder searched per subject: ${DATA_ROOT}/<subject>/speckles/<MATERIAL>/protocol/*.tsv
 # with MATERIAL=glass by default, e.g.
@@ -36,6 +37,7 @@
 # 2026-11-17  created
 # 2026-11-17  jump = 2nd positional argument (default 1); compact output
 # 2026-11-17  jump removed: set frame_jump in the CSV instead
+# 2026-12-11  column `phase` renamed `mov`, option --phase renamed --mov
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

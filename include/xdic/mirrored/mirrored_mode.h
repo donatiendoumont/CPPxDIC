@@ -101,10 +101,14 @@ cv::Mat extractViewFromFrame(const cv::Mat& frame, MaskHalf half);
  * @param frameEnd     1-based last frame (<=0 means "to end").
  * @param frameJump    Frame stride (<=0 treated as 1).
  * @param out_frames   Output: paths of the written per-view PNG frames, in order.
+ * @param dir_tag      Suffix of the frame cache folder (view<N><dir_tag>); a separate tag
+ *                     keeps a one-off extraction (e.g. the REF frame) from clobbering the
+ *                     cache of the trial's own window. Default: none.
  * @return true if at least one frame was extracted.
  */
 bool importRawViewMirrored(const Config& config, int trial, const ViewInfo& view, int frameStart,
-                           int frameEnd, int frameJump, std::vector<std::string>& out_frames);
+                           int frameEnd, int frameJump, std::vector<std::string>& out_frames,
+                           const std::string& dir_tag = "");
 
 /**
  * @brief Run the mirrored-camera 2D DIC pipeline.
@@ -116,7 +120,7 @@ bool importRawViewMirrored(const Config& config, int trial, const ViewInfo& view
  * through the matching field (StepDWorkflow::updateMaskAndSeedFromOutput), temporal
  * tracking of each view, and finally step2_dic_finish formatting
  * (StepDWorkflow::formatDic2DPairResults) into myDIC2DpairResults_C_{v1}_C_{v2}.
- * Results are written under <dic_path>/<subject>/<material>/<trial>/<phase>/mirrored_pair<N>.
+ * Results are written under <dic_path>/<subject>/<material>/run<NN>/<trial>/mirrored_pair<N>.
  *
  * @param config Fully-resolved configuration.
  * @param trials Trials to process (--trial/--trials selection). Empty = the reference

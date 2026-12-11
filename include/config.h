@@ -73,16 +73,18 @@ public:
     // were already filtered/normalised upstream (e.g. MNG rigs), where clipping
     // would flatten the speckle contrast and make ncorr diverge.
     bool im_saturation_mode = true;
-    // When true, idx_frame_start/idx_frame_end/frame_jump are authoritative and the
-    // protocol-derived per-phase window (loading/slide/relax from the protocol .mat)
-    // is NOT applied. Default false keeps the historical protocol-driven behaviour.
-    bool force_frame_window = false;
+    // The frame window is always idx_frame_start/idx_frame_end/frame_jump (dic_params.txt
+    // or the CSV row): there is no protocol-derived per-phase window any more (2026-12-11).
     bool automatic_process = true;   // automatic processing flag
     bool parallel_processing = true; // parallel processing flag
 
+    // Run number: results go to <dic_path>/<subject>/<material>/run<NN>/<trial>/, so two
+    // runs of the same trial (e.g. different frame windows) never overwrite each other.
+    // Set by dic_params.txt `run_id` or the --run CLI option (2026-12-11).
+    int run_id = 1;
+
     // DIC parameters (from dic_param.m)
     std::string subject_id = "S09";                    // Subject identifier
-    std::string phase_id = "loading";                  // Phase identifier
     int material_id = 2;                               // Material identifier
     std::vector<int> nfcond_set = {5};                 // Number of conditions
     std::vector<double> spddxlcond_set = {0.04, 0.08}; // Speed conditions

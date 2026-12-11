@@ -75,7 +75,7 @@ public:
                                  const std::map<std::string, double>& dispinfo);
     
     /**
-     * Write REF_MASK_xxx_phase_pairX.mat file
+     * Write REF_MASK_<ref>_fr<NNNN>_pair<k>.mat file (NNNN = frame of the ROI)
      * Simple structure: refmask (uint8 2D array)
      * 
      * @param filename Output MAT filename
@@ -86,7 +86,7 @@ public:
                                 const cv::Mat& mask);
     
     /**
-     * Write REF_SEED_xxx_phase_pairX.mat file
+     * Write REF_SEED_<ref>_fr<NNNN>_pair<k>.mat file (NNNN = frame of the seed)
      * Simple structure: seed_point (uint16 1D array [x, y])
      * 
      * @param filename Output MAT filename

@@ -107,7 +107,7 @@ GROUPS = [
         "files": ["dic_params.txt", "config/default.cfg"],
         "fields": [
             _f("subject_id", STRING, "S09", "Subject identifier"),
-            _f("phase_id", STRING, "loading", "Phase identifier"),
+            _f("run_id", INT, 1, "Run number: results in <subject>/<material>/run<NN>/<trial>/"),
             _f("material_id", INT, 2, "Material identifier (index into frictional_conditions)"),
             _f("nfcond_set", INT_LIST, [5], "Number of conditions"),
             _f("spddxlcond_set", DOUBLE_LIST, [0.04, 0.08], "Speed conditions"),

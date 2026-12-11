@@ -9,6 +9,7 @@
 #include <fstream>
 #include <sstream>
 #include <algorithm>
+#include <stdexcept>
 
 Config::Config() {
     // Set step_e defaults (matching uses larger radius)
@@ -196,7 +197,14 @@ bool Config::loadFromDicParamsFile(const std::string& filepath) {
         } else if (!(value = parseConfigValue(line, "im_saturation_mode")).empty()) {
             im_saturation_mode = parseBool(value);
         } else if (!(value = parseConfigValue(line, "force_frame_window")).empty()) {
-            force_frame_window = parseBool(value);
+            // Obsolete since 2026-12-11: the config/CSV window is always used.
+            LOG_WARN << "force_frame_window is obsolete and ignored (the frame window is "
+                        "always idx_frame_start/idx_frame_end/frame_jump); remove the line";
+        } else if (!(value = parseConfigValue(line, "run_id")).empty()) {
+            run_id = std::stoi(value);
+            if (run_id < 1 || run_id > 99) {
+                throw std::runtime_error("run_id must be between 1 and 99 (got " + value + ")");
+            }
         } else if (!(value = parseConfigValue(line, "automatic_process")).empty()) {
             automatic_process = parseBool(value);
         } else if (!(value = parseConfigValue(line, "parallel_processing")).empty()) {
@@ -212,7 +220,10 @@ bool Config::loadFromDicParamsFile(const std::string& filepath) {
         else if (!(value = parseConfigValue(line, "subject_id")).empty()) {
             subject_id = value;
         } else if (!(value = parseConfigValue(line, "phase_id")).empty()) {
-            phase_id = value;
+            // Removed on 2026-12-11: no phase any more (frames come from the config/CSV,
+            // REF files carry their frame: REF_MASK_<ref>_fr<NNNN>_pair<k>.mat).
+            throw std::runtime_error("phase_id is no longer supported: remove the line "
+                                     "'phase_id = " + value + "' from the parameter file");
         } else if (!(value = parseConfigValue(line, "material_id")).empty()) {
             material_id = std::stoi(value);
         } else if (!(value = parseConfigValue(line, "nfcond_set")).empty()) {

@@ -35,7 +35,8 @@ enum {
     OPT_DEBUG,
     OPT_STAGES,
     OPT_PAIR,
-    OPT_CAM
+    OPT_CAM,
+    OPT_RUN
 };
 
 // Print usage information
@@ -45,6 +46,9 @@ void print_usage(const char* prog_name) {
               << "OPTIONS:\n"
               << "  -s, --subject <id>         Override subject ID (e.g., S09)\n"
               << "  -r, --reftrial <num>       Override reference trial number\n"
+              << "      --run <num>            Run number (1-99): results go to\n"
+              << "                               <dic_path>/<subject>/<material>/run<NN>/<trial>/\n"
+              << "                               (overrides dic_params.txt run_id; default 1)\n"
               << "  -C, --config <file>        Unified config file (default: config/default.cfg)\n"
               << "  -d, --dic-params <file>    DIC parameters file (default: dic_params.txt)\n"
               << "  -n, --ncorr-params <file>  NCorr parameters file (default: ncorr_params.txt)\n"
@@ -95,6 +99,7 @@ int main(int argc, char* argv[]) {
     // Command-line argument parsing
     std::string subject_override = "";
     int reftrial_override = -1;
+    int run_override = -1;
     std::string config_file = "config/default.cfg";
     std::string dic_params_file = "dic_params.txt";
     std::string ncorr_params_file = "ncorr_params.txt";
@@ -136,6 +141,7 @@ int main(int argc, char* argv[]) {
                                            {"stages", required_argument, 0, OPT_STAGES},
                                            {"pair", required_argument, 0, OPT_PAIR},
                                            {"cam", required_argument, 0, OPT_CAM},
+                                           {"run", required_argument, 0, OPT_RUN},
                                            {"help", no_argument, 0, 'h'},
                                            {0, 0, 0, 0}};
 
@@ -169,6 +175,9 @@ int main(int argc, char* argv[]) {
                 break;
             case OPT_CAM:
                 only_cam = std::stoi(optarg);
+                break;
+            case OPT_RUN:
+                run_override = std::stoi(optarg);
                 break;
             case OPT_TRIAL:
                 single_trial = std::stoi(optarg);
@@ -346,18 +355,23 @@ int main(int argc, char* argv[]) {
         if (reftrial_override >= 0) {
             config.overrideRefTrial(reftrial_override);
         }
+        if (run_override >= 0) {
+            if (run_override < 1 || run_override > 99) {
+                LOG_ERROR << "--run must be between 1 and 99 (got " << run_override << ")";
+                return 1;
+            }
+            config.run_id = run_override;
+        }
 
         // Update derived variables
         config.updateVariables();
 
         // Per-trial frame window from the subject_trial CSV row (highest priority,
         // like the other CLI overrides). Unset fields keep the dic_params.txt value.
-        // force_frame_window makes the explicit window authoritative over any protocol.
         if (csv_window.hasWindow()) {
             if (csv_window.start) config.idx_frame_start = *csv_window.start;
             if (csv_window.end) config.idx_frame_end = *csv_window.end;
             if (csv_window.jump) config.frame_jump = *csv_window.jump;
-            config.force_frame_window = true;
             LOG_INFO << "Frame window from CSV row: start=" << config.idx_frame_start
                      << " end=" << config.idx_frame_end << " jump=" << config.frame_jump;
         }
@@ -396,13 +410,11 @@ int main(int argc, char* argv[]) {
         // Print final parameters
         LOG_INFO << "Final Configuration:";
         LOG_INFO << "--------------------";
-        LOG_INFO << "Subject: " << config.subject_id << ", Phase: " << config.phase_id
+        LOG_INFO << "Subject: " << config.subject_id << ", Run: " << Utils::runDirName(config.run_id)
                  << ", Material: " << config.material << ", Stereo Pairs: " << config.num_pair;
         LOG_INFO << "Reference trial number: " << config.ref_trial_id;
         LOG_INFO << "Frame: " << config.idx_frame_start << " to " << config.idx_frame_end
-                 << ", jump= " << config.frame_jump
-                 << (config.force_frame_window ? " (forced, protocol window ignored)"
-                                               : " (protocol window applies when a .mat protocol exists)");
+                 << ", jump= " << config.frame_jump;
         {
             std::ostringstream pairs;
             for (int p = 1; p <= config.num_pair; ++p) {
