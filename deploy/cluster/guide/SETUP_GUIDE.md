@@ -523,7 +523,13 @@ Principle: parameters live in **your project folder**, not in the image: edit, s
 
 ### Camera pairs: `mirrored_cam_order` and `mirrored_pairs`
 
-Each of the 4 cameras sees the finger twice through the mirrors: its image is split into a left half and a right half, which gives 8 **views**. A **stereo pair** correlates two neighbouring views, so there are 7 pairs. Two keys of `dic_params.txt` act on this geometry:
+Each of the 4 cameras sees the finger twice through the mirrors: its image is split into a left half and a right half, which gives 8 **views**. A **stereo pair** correlates two neighbouring views, so there are 7 pairs. The figure shows the numbering of the cameras and views on the rig:
+
+![Mirrored rig: cameras #1 to #4 and views #1 to #8](images/mirrored_rig_views.webp)
+
+*Camera #2 gives views 1-2, camera #1 views 3-4, camera #4 views 5-6, camera #3 views 7-8 (hence `mirrored_cam_order = 2,1,4,3`). Views 1-4 are on one side of the finger, views 5-8 on the other; the bottom camera is not one of the 4 cameras of `mirrored_cam_order`. Inset: a prism and two mirrors put two views of the fingertip side by side on one camera image; the **left half** of the image is the odd view (blue: 1, 3, 5, 7) and the **right half** the even view (red: 2, 4, 6, 8), as in `camera_info_from_view.m`.*
+
+Two keys of `dic_params.txt` act on this geometry:
 
 - `mirrored_cam_order` (default `2,1,4,3`): which physical camera provides views 1-2, 3-4, 5-6 and 7-8. View 1 = left half of the first camera listed, view 2 = its right half, view 3 = left half of the second camera listed, and so on. Check it for your rig.
 - `mirrored_pairs` (for example `1,3,5,7`): which pairs are processed. A pair without its `REF_MASK`/`REF_SEED` files fails alone.
@@ -540,7 +546,7 @@ The views of each pair are **fixed in the code** (`resolveViewPair` in `src/xdic
 | 6 | **7** | 6 | camera 3 left / camera 4 right |
 | 7 | **8** | 7 | camera 3 right / camera 3 left (same camera) |
 
-For pairs 5 to 7 the reference is the view with the **higher** number. The reason is not documented in the MATLAB or C++ code (unverified hypothesis: to keep the same left/right orientation of the pair, or to follow the calibration, `stepC_stereovision_calibration.m` using the same functions). Changing the reference view of a pair is not possible from `dic_params.txt`: it would need a code change, REF files drawn on the other view, and a check that the 3D reconstruction accepts the swapped order.
+For pairs 5 to 7 the reference is the view with the **higher** number. The reason is not documented in the MATLAB or C++ code. On the figure, the rig is symmetric (views 1-4 on one side, 5-8 on the other) and in pairs 1-3 and 5-7 the reference is the view **further from the centre** (pairs 1-3: the lower number; pairs 5-7: the higher number; pair 4 joins the two central views 4 and 5); this mirror symmetry is a likely reason, but it is not stated anywhere (unverified). Changing the reference view of a pair is not possible from `dic_params.txt`: it would need a code change, REF files drawn on the other view, and a check that the 3D reconstruction accepts the swapped order.
 
 More in the commented parameter files and in [deploy/cluster/mirrored/README.md](https://github.com/donatiendoumont/CPPxDIC/blob/feat/csv-trials-mirrored-pairs/deploy/cluster/mirrored/README.md). Command-line tricks (monitoring, memory, cancelling jobs, other staging options) are in [useful_bash_line_command_en.md](useful_bash_line_command_en.md) (English translation of the French original).
 
