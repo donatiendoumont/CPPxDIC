@@ -347,7 +347,8 @@ public:
     static std::string buildDic3DPPresultsFilePath(const std::string pathdir, int num_pair, const std::string& fileversion, const std::string& ext);
     static std::string buildVizPath(const std::string pathdir, const std::string filename);
     static std::string buildDic2DPairResultsFilePath(const std::string pathdir, int cam_1, int cam_2, const std::string& extension);
-    static std::string buildNcorrFilePath(const std::string pathdir, int cam_1, int cam_2 = -1, const std::string& extension = ".bin");
+    // suffix (e.g. "_pair3", mirrored mode) goes before the extension: ncorr12_pair3.bin
+    static std::string buildNcorrFilePath(const std::string pathdir, int cam_1, int cam_2 = -1, const std::string& extension = ".bin", const std::string& suffix = "");
 
 private:
     static bool checkROIReferences(const Config& config);

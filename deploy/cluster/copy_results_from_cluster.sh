@@ -3,8 +3,8 @@
 #
 # What it copies (under <remote root>/<expe>/<material>/, material = glass by default, see -m):
 #   REF_MASK_*.mat, REF_SEED_*.mat                     (ROI and seed files, at material level)
-#   run<NN>/<trial>/mirrored_pair*/...                 (ncorr*.bin, myDIC2DpairResults_*.mat, dic_info_*.mat,
-#                                                       check_match*_pair*.png)
+#   run<NN>/<trial>/...                                (ncorr*_pair<k>.bin, myDIC2DpairResults_*.mat,
+#                                                       dic_info_data.mat, check_match*_pair*.png)
 #   run<NN>/subject_trial_*.csv, run<NN>/configs/      (trace of the run written by submit_csv.sh)
 # Run folders are run01, run02, ... (-R); trial folders are named with %03d (trial 1 -> 001).
 # Not copied by default: the temporary folders tmp_* (extracted frames, ncorr work images; use -a to include them).

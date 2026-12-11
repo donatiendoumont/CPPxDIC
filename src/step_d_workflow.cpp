@@ -883,13 +883,15 @@ void StepDWorkflow::formatDic2DPairResults(const Config& config,
                                            int cam_1,
                                            int cam_2,
                                            const std::vector<int>& pairOrder,
-                                           bool pairForced) {
+                                           bool pairForced,
+                                           const std::string& ncorr_suffix) {
     LOG_INFO << "Formatting output files (step2_dic_finish equivalent)...";
     
-    // ncorr outputs live directly in the output directory as .bin (ncorr native format)
-    std::string ncorr1_bin = output_path + "/ncorr" + std::to_string(cam_1) + ".bin";
-    std::string ncorr2_bin = output_path + "/ncorr" + std::to_string(cam_2) + ".bin";
-    std::string ncorr12_bin = output_path + "/ncorr" + std::to_string(cam_1) + std::to_string(cam_2) + ".bin";
+    // ncorr outputs live directly in the output directory as .bin (ncorr native format);
+    // ncorr_suffix (e.g. "_pair3", mirrored mode) is inserted before the extension.
+    std::string ncorr1_bin = Utils::buildNcorrFilePath(output_path, cam_1, -1, ".bin", ncorr_suffix);
+    std::string ncorr2_bin = Utils::buildNcorrFilePath(output_path, cam_2, -1, ".bin", ncorr_suffix);
+    std::string ncorr12_bin = Utils::buildNcorrFilePath(output_path, cam_1, cam_2, ".bin", ncorr_suffix);
     
     if (!std::filesystem::exists(ncorr1_bin) || !std::filesystem::exists(ncorr2_bin) || !std::filesystem::exists(ncorr12_bin)) {
         LOG_WARN << "cached ncorr result files not found";

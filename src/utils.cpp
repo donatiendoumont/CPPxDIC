@@ -1308,9 +1308,9 @@ std::string Utils::buildDic2DPairResultsFilePath(const std::string pathdir, int 
 }
 
 std::string Utils::buildNcorrFilePath(const std::string pathdir, int cam_1, int cam_2,
-                                      const std::string& extension) {
+                                      const std::string& extension, const std::string& suffix) {
     if (cam_2 == -1) {
-        return pathdir + "/ncorr" + std::to_string(cam_1) + extension;
+        return pathdir + "/ncorr" + std::to_string(cam_1) + suffix + extension;
     }
-    return pathdir + "/ncorr" + std::to_string(cam_1) + std::to_string(cam_2) + extension;
+    return pathdir + "/ncorr" + std::to_string(cam_1) + std::to_string(cam_2) + suffix + extension;
 }

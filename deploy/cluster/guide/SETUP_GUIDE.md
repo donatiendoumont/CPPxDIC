@@ -441,7 +441,7 @@ Read a log from VS Code (open `~/CPPxDIC/logs/cppxdic_st_<jobid>_<task>.out`). A
 and a finished task ends with:
 
 ```text
-[INFO ] --- pair 7 done; results in /output/<subject>/glass/run01/001/mirrored_pair7 ---
+[INFO ] --- pair 7 done; results in /output/<subject>/glass/run01/001 ---
 [INFO ] Mirrored-camera analysis completed.
 [INFO ] End of script
 ```
@@ -466,14 +466,14 @@ sacct -X -j <jobid> -o JobID,State,Elapsed,ExitCode
 
 **You are here: block 5 (results on the cluster).**
 
-Results are in `$OUTPUT_DIR/<subject>/glass/run<NN>/<trial>/mirrored_pair<k>/`, one folder per camera pair:
+Results are in `$OUTPUT_DIR/<subject>/glass/run<NN>/<trial>/`, one folder per trial; the files of each camera pair carry `_pair<k>` (pairs share views, e.g. view 2 belongs to pairs 1 and 2, so the suffix keeps their files apart):
 
 ```text
 check_match_pair7.png
 check_match_ref_pair7.png          (only when the trial or frame differs from the REF)
-dic_info_data_target_pair7.mat
+dic_info_data.mat                  (one per trial: fps and frame indices)
 myDIC2DpairResults_C_8_C_7.mat
-ncorr7.bin  ncorr8.bin  ncorr87.bin
+ncorr7_pair7.bin  ncorr8_pair7.bin  ncorr87_pair7.bin
 ```
 
 **Open `check_match_pair<k>.png` in VS Code**: it shows the reference image and the second view side by side, each with its ROI outline and the seed point. It is the quickest way to see that the ROI and the seed are well placed.
@@ -516,11 +516,11 @@ Principle: parameters live in **your project folder**, not in the image: edit, s
 | frames used | `frame_jump` column of the CSV | `2` = half the images |
 | seed acceptance gate during tracking | `cutoff_max_corrcoef` in `ncorr_params.txt` | raise it if a seed is refused ("could not seed") |
 
-**Important**: when you change a parameter and rerun a trial that already has results, delete the `mirrored_pair*` folders of that trial first. Otherwise the previous results are reloaded silently and your change has no effect. Ask before deleting anything you are unsure about.
+**Important**: when you change a parameter, rerun with a **new run number** (`submit_csv.sh ... --run <NN+1>`), so the results go to a new `run<NN>/` folder. If you rerun into a `run<NN>/<trial>/` folder that already has results, the previous `ncorr*_pair<k>.bin` files are reloaded silently and your change has no effect (delete that trial folder first; ask before deleting anything you are unsure about).
 
 More in the commented parameter files and in [deploy/cluster/mirrored/README.md](https://github.com/donatiendoumont/CPPxDIC/blob/feat/csv-trials-mirrored-pairs/deploy/cluster/mirrored/README.md). Command-line tricks (monitoring, memory, cancelling jobs, other staging options) are in [useful_bash_line_command_en.md](useful_bash_line_command_en.md) (English translation of the French original).
 
-> **Where you are now (end of Part D).** You know where the parameters are and that a change needs the old `mirrored_pair*` folders deleted before a rerun.
+> **Where you are now (end of Part D).** You know where the parameters are and that a change needs a new run number (or the old `run<NN>/<trial>/` folder deleted) before a rerun.
 >
 > **What you can do next:**
 > - rerun the trials that changed: back to [C6](#c6-submit-the-job) (same `sbatch` line, with the same `$CSV` and `$N` if the shell is still open; otherwise redo [C1](#c1-activate-the-project) and [C4](#c4-compute-the-frame-windows));

@@ -73,6 +73,8 @@ public:
      * @param cam_2        Deformed camera/view id
      * @param pairOrder    Trial-level stitch order metadata
      * @param pairForced   Trial-level forced-stitch metadata
+     * @param ncorr_suffix Inserted before ".bin" in the ncorr file names (mirrored mode:
+     *                     "_pair<k>", since all pairs of a trial share one folder)
      */
     static void formatDic2DPairResults(const Config& config,
                                        const StepParameters& step_params,
@@ -80,7 +82,8 @@ public:
                                        int cam_1,
                                        int cam_2,
                                        const std::vector<int>& pairOrder,
-                                       bool pairForced);
+                                       bool pairForced,
+                                       const std::string& ncorr_suffix = "");
     
 private:
     const Config& config_;

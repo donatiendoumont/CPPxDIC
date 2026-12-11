@@ -59,8 +59,8 @@ limit_grayscale = 150
 # frequency pixels (r1 = high-pass, r2 = low-pass). Matlab default 25,300.
 param_filt_im = 10,200
 # [mirrored: yes] Grey-level percentiles low,high (%) used to normalise over the ROI.
-# Default 5,95. After changing param_filt_im or filt_percentiles, delete the trial's
-# mirrored_pair* folders, otherwise the cached ncorr results are reloaded.
+# Default 5,95. After changing param_filt_im or filt_percentiles, rerun with a new
+# --run number (or delete run<NN>/<trial>/), otherwise the cached ncorr results are reloaded.
 filt_percentiles = 1,99
 
 # ---- 6. Execution -----------------------------------------------------------

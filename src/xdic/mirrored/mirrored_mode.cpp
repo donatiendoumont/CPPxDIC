@@ -20,7 +20,8 @@
  *        - map the view1 ROI/seed through the matching field to seed view2,
  *        - temporal tracking of view1 (step1) and view2 (step2).
  *   4. Persist the per-view ncorr outputs (.bin) and format them into
- *      myDIC2DpairResults (step2_dic_finish.m) under the per-trial/per-pair output dir.
+ *      myDIC2DpairResults (step2_dic_finish.m) in the per-trial output dir run<NN>/<trial>/;
+ *      pair-specific files carry the suffix _pair<k> (2026-12-11, no mirrored_pair<k> folder).
  */
 
 #include "xdic/mirrored/mirrored_mode.h"
@@ -608,12 +609,15 @@ bool processPair(const Config& config, int trial, const ViewPair& vp, int frameS
                      ? "--> STEP : saturation done (limit_grayscale=" + std::to_string(limit_grayscale) + ")"
                      : std::string("--> STEP : saturation skipped (im_saturation_mode=false)"));
 
-    // 3. Output layout (per trial / per pair), mirroring buildPath conventions.
+    // 3. Output layout: one folder per trial, <dic>/<subject>/<material>/run<NN>/<trial>/.
+    //    The pairs share views (pair1 = views 1-2, pair2 = views 2-3, ...), so every
+    //    pair-specific file and work folder carries the suffix _pair<k> (ps) to avoid
+    //    collisions (ncorr2 of pair 1 != ncorr2 of pair 2: different ROI).
     std::ostringstream odir;
     odir << config.dic_path << "/" << config.subject_id << "/" << config.material << "/"
-         << Utils::runDirName(config.run_id) << "/" << padNumber(trial, 3) << "/mirrored_pair"
-         << vp.stereopair;
+         << Utils::runDirName(config.run_id) << "/" << padNumber(trial, 3);
     const std::string out_dir = odir.str();
+    const std::string ps = "_pair" + std::to_string(vp.stereopair);
     ensureDir(out_dir);
 
     // 4. ROI: reuse ROIManager (loads REF mask if present, else full-frame ROI over view1).
@@ -744,14 +748,14 @@ bool processPair(const Config& config, int trial, const ViewPair& vp, int frameS
     if (need_ref_matching) {
         std::ostringstream mname;
         mname << out_dir << "/MATCHING2" << bp.reftrial << "_fr" << std::setw(4)
-              << std::setfill('0') << fr_ref << ".bin";
+              << std::setfill('0') << fr_ref << ps << ".bin";
         const std::string ref_match_out = mname.str();
         std::vector<cv::Mat> ref_cur = {view1.front(), ref_img};
         cppxdic::SeedPoint ref_seed = seed1;
         ncorr::DIC_analysis_output dic_ref;
         try {
             dic_ref = runViewDic(config, ref_img, ref_cur, roi_ref, ref_seed, step_match,
-                                 out_dir + "/tmp_ncorr_ref", ref_match_out);
+                                 out_dir + "/tmp_ncorr_ref" + ps, ref_match_out);
         } catch (const std::runtime_error& e) {
             const std::string what = e.what();
             if (what.find("could not seed") == std::string::npos) throw;
@@ -763,7 +767,7 @@ bool processPair(const Config& config, int trial, const ViewPair& vp, int frameS
                      << "; retrying from the ROI centre of mass (" << ref_seed.pw[0] << ","
                      << ref_seed.pw[1] << ")";
             dic_ref = runViewDic(config, ref_img, ref_cur, roi_ref, ref_seed, step_match,
-                                 out_dir + "/tmp_ncorr_ref", ref_match_out);
+                                 out_dir + "/tmp_ncorr_ref" + ps, ref_match_out);
         }
         cppxdic::SeedPoint seed_cur;
         cv::Mat roi_cur;
@@ -796,14 +800,16 @@ bool processPair(const Config& config, int trial, const ViewPair& vp, int frameS
         seed1 = seed_cur;
     }
 
-    // 8. Trial info sidecar (dic_info_data_target_pair<N>.mat), as saveTrialInfo does.
+    // 8. Trial info sidecar dic_info_data.mat (fps, frame indices), as saveTrialInfo does.
+    //    Same content for every pair of a trial (it depends on the frame window only), so
+    //    one file per trial; pairs run one after the other, each rewrites the same values.
     {
         std::vector<int> idxframe;
         for (int f = frameStart, k = 0; k < static_cast<int>(n); f += frameJump, ++k) {
             idxframe.push_back(f);
         }
         cppxdic::MatWriter::writeTrialInfoFile(
-            out_dir + "/dic_info_data_target_pair" + std::to_string(vp.stereopair) + ".mat",
+            out_dir + "/dic_info_data.mat",
             static_cast<double>(kMngFps) / frameJump, idxframe);
     }
 
@@ -815,14 +821,14 @@ bool processPair(const Config& config, int trial, const ViewPair& vp, int frameS
     {
         std::vector<cv::Mat> match_cur = {view2.front(), view1.front()};
         const std::string match_out =
-            Utils::buildNcorrFilePath(out_dir, vp.view1.view_nbr, vp.view2.view_nbr, ".bin");
+            Utils::buildNcorrFilePath(out_dir, vp.view1.view_nbr, vp.view2.view_nbr, ".bin", ps);
         // Same fallback as StepDWorkflow::matchingInitialFrame: a seed near the ROI
         // boundary may not converge in the other view; retry once from the ROI centre.
         cppxdic::SeedPoint match_seed = seed1;
         ncorr::DIC_analysis_output dic12;
         try {
             dic12 = runViewDic(config, view1.front(), match_cur, roi_view1, match_seed, step_match,
-                               out_dir + "/tmp_ncorr_match", match_out);
+                               out_dir + "/tmp_ncorr_match" + ps, match_out);
         } catch (const std::runtime_error& e) {
             const std::string what = e.what();
             if (what.find("could not seed") == std::string::npos) throw;
@@ -834,7 +840,7 @@ bool processPair(const Config& config, int trial, const ViewPair& vp, int frameS
                      << "; retrying from the ROI centre of mass (" << match_seed.pw[0] << ","
                      << match_seed.pw[1] << ")";
             dic12 = runViewDic(config, view1.front(), match_cur, roi_view1, match_seed, step_match,
-                               out_dir + "/tmp_ncorr_match", match_out);
+                               out_dir + "/tmp_ncorr_match" + ps, match_out);
         }
 
         // Port of: refmask_trial_matched = h12.current(1).roi.mask;
@@ -861,9 +867,9 @@ bool processPair(const Config& config, int trial, const ViewPair& vp, int frameS
     // 10. TRACKING view1 across all frames (ncorr1).
     {
         const std::string track1_out =
-            Utils::buildNcorrFilePath(out_dir, vp.view1.view_nbr, -1, ".bin");
+            Utils::buildNcorrFilePath(out_dir, vp.view1.view_nbr, -1, ".bin", ps);
         runViewDic(config, view1.front(), view1, roi_view1, seed1, step_track,
-                   out_dir + "/tmp_ncorr_view1", track1_out);
+                   out_dir + "/tmp_ncorr_view1" + ps, track1_out);
         LOG_INFO << "--> STEP : Ncorr " << vp.view1.view_nbr << " done";
     }
 
@@ -871,17 +877,17 @@ bool processPair(const Config& config, int trial, const ViewPair& vp, int frameS
     {
         std::vector<cv::Mat> cur(view2.begin() + (view2.size() > 1 ? 1 : 0), view2.end());
         const std::string track2_out =
-            Utils::buildNcorrFilePath(out_dir, vp.view2.view_nbr, -1, ".bin");
+            Utils::buildNcorrFilePath(out_dir, vp.view2.view_nbr, -1, ".bin", ps);
         runViewDic(config, view2.front(), cur, roi_view2_matched, seed2, step_track,
-                   out_dir + "/tmp_ncorr_view2", track2_out);
+                   out_dir + "/tmp_ncorr_view2" + ps, track2_out);
         LOG_INFO << "--> STEP : Ncorr " << vp.view2.view_nbr << " done";
     }
 
-    // 12. Format output (step2_dic_finish.m): ncorr{v1}.bin + ncorr{v2}.bin +
-    //     ncorr{v1}{v2}.bin -> myDIC2DpairResults_C_{v1}_C_{v2}.<ext>. No protocol-driven
-    //     pair order in the MNG script, so use the neutral default.
+    // 12. Format output (step2_dic_finish.m): ncorr{v1}_pair<k>.bin + ncorr{v2}_pair<k>.bin +
+    //     ncorr{v1}{v2}_pair<k>.bin -> myDIC2DpairResults_C_{v1}_C_{v2}.<ext> (already unique
+    //     per pair). No protocol-driven pair order in the MNG script: neutral default.
     cppxdic::StepDWorkflow::formatDic2DPairResults(config, step_track, out_dir, vp.view1.view_nbr,
-                                                   vp.view2.view_nbr, {1, 2}, false);
+                                                   vp.view2.view_nbr, {1, 2}, false, ps);
 
     LOG_INFO << "--- pair " << vp.stereopair << " done; results in " << out_dir << " ---";
     return true;

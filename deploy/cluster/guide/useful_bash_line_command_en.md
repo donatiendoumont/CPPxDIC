@@ -132,7 +132,7 @@ Run from the CPPxDIC project
 
 Run it **on your PC**, in Git Bash (not on the cluster). The script is in the repository: `deploy/cluster/copy_results_from_cluster.sh`. It needs only `ssh` and `tar` (no rsync), only reads on the cluster (nothing is modified or deleted there), and keeps the same folder structure on the PC.
 
-What it copies, under `<remote root>/<subject>/glass/`: the `REF_MASK_*.mat` and `REF_SEED_*.mat` files, and for each run and trial `run<NN>/<trial>/mirrored_pair*/` (`ncorr*.bin`, `myDIC2DpairResults_*.mat`, `dic_info_*.mat`, `check_match*.png`), plus the run trace `run<NN>/subject_trial_*.csv` and `run<NN>/configs/`. Trial folders are named with 3 digits (trial 1 = `001`); `-R 2` copies only `run02` (default: all runs). The `tmp_*` folders (extracted frames, working images) are not copied unless you ask with `-a`.
+What it copies, under `<remote root>/<subject>/glass/`: the `REF_MASK_*.mat` and `REF_SEED_*.mat` files, and for each run and trial `run<NN>/<trial>/` (`ncorr*_pair<k>.bin`, `myDIC2DpairResults_*.mat`, `dic_info_data.mat`, `check_match*.png`), plus the run trace `run<NN>/subject_trial_*.csv` and `run<NN>/configs/`. Trial folders are named with 3 digits (trial 1 = `001`); `-R 2` copies only `run02` (default: all runs). The `tmp_*` folders (extracted frames, working images) are not copied unless you ask with `-a`.
 
 Set once per terminal your host, login and the analysis folder of your project (otherwise give `-H`, `-u`, `-r` each time):
 

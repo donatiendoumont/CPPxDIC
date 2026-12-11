@@ -34,7 +34,8 @@ cd ~/CPPxDIC && sbatch --array=1-${N} --cpus-per-task=8 --mem=16G --time=02:00:0
     --export=ALL,SUBJECT_TRIAL_CSV=$CSV,WORKDIR=$CONFIG_DIR,RUN_ID=$RUN_ID deploy/cluster/run_subject_trial_array.sbatch
 ```
 
-Results: `$OUTPUT_DIR/<subject>/<material>/run<NN>/<trial>/mirrored_pair<k>/`. `submit_csv.sh` keeps a trace of
+Results: `$OUTPUT_DIR/<subject>/<material>/run<NN>/<trial>/`, all pairs in the same folder (pair files end
+in `_pair<k>`: `ncorr<v>_pair<k>.bin`, `check_match_pair<k>.png`; one `dic_info_data.mat` per trial). `submit_csv.sh` keeps a trace of
 each run (source CSV, staged CSV, `configs/`) in `run<NN>/` and refuses a `run<NN>` that already holds another
 staged CSV. The movements to track are in the CSV column `mov` (called `phase` before 2026-12-11; an old
 `phase` header is refused).

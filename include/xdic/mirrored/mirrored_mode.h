@@ -120,7 +120,9 @@ bool importRawViewMirrored(const Config& config, int trial, const ViewInfo& view
  * through the matching field (StepDWorkflow::updateMaskAndSeedFromOutput), temporal
  * tracking of each view, and finally step2_dic_finish formatting
  * (StepDWorkflow::formatDic2DPairResults) into myDIC2DpairResults_C_{v1}_C_{v2}.
- * Results are written under <dic_path>/<subject>/<material>/run<NN>/<trial>/mirrored_pair<N>.
+ * Results are written in <dic_path>/<subject>/<material>/run<NN>/<trial>/ (all pairs in the
+ * same folder): ncorr<v>_pair<k>.bin, ncorr<v1><v2>_pair<k>.bin, myDIC2DpairResults_C_<v1>_C_<v2>,
+ * check_match_pair<k>.png, check_match_ref_pair<k>.png and one dic_info_data.mat per trial.
  *
  * @param config Fully-resolved configuration.
  * @param trials Trials to process (--trial/--trials selection). Empty = the reference
