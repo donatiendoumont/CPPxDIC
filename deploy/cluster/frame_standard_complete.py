@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """
 frame_standard_complete.py - build a staged subject_trial CSV (frame indices only) from a source
-CSV that lists subjects, trials and the protocol MOVEMENT NUMBERS to track. General version of
-frame_rolling_complete_csv.py: no named movements (loading, slide, ...), only the movement numbers
-(column MovNo of the protocol .tsv), so any protocol can be used.
+CSV that lists subjects, trials and the protocol MOVEMENT NUMBERS to track: only movement numbers
+(column MovNo of the protocol .tsv), so any protocol can be used. Used by every project since
+2026-12-11 (the rolling-only script with named movements, frame_rolling_complete_csv.py, was
+removed; rolling: loading = 3, slide = 4, relax = 5, unloading = 6, so slide+relax = 4+5).
 
 SOURCE CSV (never modified). Columns are recognised by their header name, in any order:
     subject, trial, mov, idx_frame_start, idx_frame_end, frame_jump
@@ -53,6 +54,8 @@ Protocol folder searched per subject (change with --protocol-dir-template or --p
 CHANGELOG
 2026-11-18  created from frame_rolling_complete_csv.py: movement numbers instead of phase names,
             recorded movements = TrigCam 1, shared pipeline reused by the oscillation script
+2026-12-11  frame_rolling_complete_csv.py removed: the rolling project uses this script (4+5 =
+            slide+relax, same windows)
 2026-12-11  column `phase` renamed `mov` and option --phase renamed --mov (no "phase" any more);
             a `phase` header or --phase stops with a message saying to rename it
 """

@@ -37,7 +37,7 @@ The same 5 steps apply to both projects; only the `project.env` and the subject 
 Columns (one line per trial or group of trials):
 - `subject`: the subject folder (rolling: DD4_rolling, NC_rolling; osc: NC_osc).
 - `trial`: `5`, `1:3`, `1:2:9`, `"[1,2,7,8]"` or `"[1:3,7]"`; a group gives one row per trial. A list with commas is written between quotes, otherwise a spreadsheet splits it into several columns (the scripts accept both spellings).
-- `mov` (called `phase` before 2026-12-11; an old `phase` header is refused): rolling = `loading`, `slide`, `relax`, `unloading` (joined with `+`), `all`; empty = `slide+relax`. osc = movement numbers of the protocol (`4`, `3+4`, `3:5`) or `osc` (the movement with Relative = 2); empty = `osc`.
+- `mov` (called `phase` before 2026-12-11; an old `phase` header is refused): movement numbers of the protocol (`MovNo`): `4`, `3+4`, `3:5`. Rolling: `3` = loading, `4` = slide, `5` = relax, `6` = unloading, so `4+5` = slide + relax and `3:6` = all (the names are no longer accepted since 2026-12-11). Osc = movement numbers of the protocol (`4`, `3+4`, `3:5`) or `osc` (the movement with Relative = 2); empty = `osc`.
 - `nbr_osc` (osc only): number of oscillations kept; empty = all. A number smaller than `Nosc` requires `osc` to be the last movement of the window (`osc` or `3+osc`, not `osc+5`).
 - `frame_jump`: 1 = every image, 2 = every other image; empty = value of `dic_params.txt`.
 
@@ -98,15 +98,15 @@ Do not put `DATA_DIR`, `OUTPUT_DIR` or `CONFIG_DIR` in the bashrc, and do not ty
 ## Create the trials and frames to track
 1 - Edit a CSV in the project folder (`$PROJECT_DIR/subject_trial.csv`, copied from `template_<project>.csv`):
 subject,trial,mov,frame_jump\
-DD4_rolling,2:3,slide+relax,\
-NC_rolling,"[1,2,12]",loading,\
-NC_rolling,7,all,2
+DD4_rolling,2:3,4+5,\
+NC_rolling,"[1,2,12]",3,\
+NC_rolling,7,3:6,2
 
-The named movements (rolling):
-    - loading = contact initiation,
-    - slide = lateral movement of the plate,
-    - relax = relaxation after the movement, i.e. the robot is still,
-    - unloading = unloading.
+The movement numbers (rolling protocol, `MovNo`):
+    - 3 = loading = contact initiation,
+    - 4 = slide = lateral movement of the plate,
+    - 5 = relax = relaxation after the movement, i.e. the robot is still,
+    - 6 = unloading = unloading.
 
 Oscillation project (`osc/project.env`): the `mov` column contains movement numbers of the protocol (`MovNo`, for example `4`, `3+4`, `3:5`); the word `osc` designates the oscillation movement (the one with Relative = 2); `nbr_osc` = number of oscillations to keep (empty = all, i.e. `Nosc` of the protocol):
 
@@ -114,7 +114,7 @@ subject,trial,mov,nbr_osc,frame_jump\
 NC_osc,1:3,osc,,\
 NC_osc,4,3+osc,3,
 
-For another type of protocol, `frame_standard_complete.sh` (in `deploy/cluster/`) also accepts movement numbers: put `FRAME_SCRIPT=~/CPPxDIC/deploy/cluster/frame_standard_complete.sh` in front of the `source submit_csv.sh` command.
+Every project (rolling, osc, template) computes its frame windows from the movement numbers with `frame_standard_complete.sh` (in `deploy/cluster/`; osc adds the `osc` word and `nbr_osc` on top of it).
 
 2 - prepare a staged CSV for job execution (the frame computation script is the project's, `$FRAME_SCRIPT`; the CSV must be given):
 

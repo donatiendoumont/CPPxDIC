@@ -1,7 +1,7 @@
 #!/bin/bash
 # frame_standard_complete.sh - fill idx_frame_start / idx_frame_end of subject_trial.csv from
 # the protocol .tsv for the movement numbers (MovNo) listed in the `mov` column, by calling
-# frame_standard_complete.py. Protocol-independent version of frame_rolling_complete_csv.sh.
+# frame_standard_complete.py. Used by every project (frame_rolling_complete_csv.sh removed 2026-12-11).
 #
 # Usage:
 #   ./frame_standard_complete.sh [csv] [extra options]
@@ -40,6 +40,7 @@
 # CHANGELOG
 # 2026-11-18  created from frame_rolling_complete_csv.sh (movement numbers instead of phase names)
 # 2026-12-11  column `phase` renamed `mov`, option --phase renamed --mov
+# 2026-12-11  frame_rolling_complete_csv.sh removed; the rolling project uses this script
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

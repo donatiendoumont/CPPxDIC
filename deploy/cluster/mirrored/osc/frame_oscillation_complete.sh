@@ -32,7 +32,7 @@
 # frame_oscillation_complete.py.)
 #
 # Protocol folder searched per subject: ${DATA_ROOT}/<subject>/speckles/<MATERIAL>/protocol/*.tsv
-# (same default as the rolling script, i.e. once the oscillation data are staged like rolling).
+# (same default as the rolling project, i.e. once the oscillation data are staged like rolling).
 # Not staged yet? Point to the raw data tree, which has no speckles/<material> level:
 #   DATA_ROOT=$GLOBALSCRATCH/data/slip_and_roll \
 #   PROTOCOL_DIR_TEMPLATE='{data_root}/{subject}/protocol' ./frame_oscillation_complete.sh ...

@@ -364,7 +364,7 @@ my_subject,"[5,7]",3+4,2
 | `mov` | the movement number(s) of the protocol to keep: `4`, `3+4`, `3:5` (this column was called `phase` before 2026-12-11; a CSV with a `phase` header is refused: rename it `mov`) |
 | `frame_jump` | `1` = every image, `2` = one image out of two; empty = value of `dic_params.txt` |
 
-Every column, the named movements of other protocols (loading, slide, ...) and the oscillation options are described in [useful_bash_line_command_en.md](useful_bash_line_command_en.md) (section "CSV columns").
+Every column, the movement numbers of the rolling protocol and the oscillation options are described in [useful_bash_line_command_en.md](useful_bash_line_command_en.md) (section "CSV columns").
 
 📷 `10_csv_in_vscode`.
 
