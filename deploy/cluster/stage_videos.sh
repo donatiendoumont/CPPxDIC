@@ -25,6 +25,13 @@
 #     <subject>_glass_speckles_<NNN>_F<force>S<speed>_cam_<id>.mp4
 #     e.g. DD4_rolling_glass_speckles_001_F150S010_cam_1.mp4
 # The condition codes are kept (F..S..), glued so that "_010_" cannot match them.
+#
+# SHORT NAMES (since 2026-12-15): acquisitions that carry no force, speed, counter or date,
+#     <prefix>_<NNN>_cam_<id>.mp4          e.g. DM_block2_001_cam_1.mp4
+# are accepted too and become
+#     <subject>_glass_speckles_<NNN>_cam_<id>.mp4   e.g. DM_block2_glass_speckles_001_cam_1.mp4
+# One subject per block (like MNG): give --subject DM_block2 and keep one block per source
+# folder <SRC_ROOT>/DM_block2/vid, so two blocks never share a video folder.
 # The acquisition counter "trialNNN" is dropped from the name but kept in the
 # mapping CSV (<DST_ROOT>/video_name_map_<subject>.csv) for traceability.
 #
@@ -50,6 +57,7 @@
 #            the rawdata/<subject>/speckles/glass/ levels are created in the destination.
 # CHANGELOG: 2026-10-14 --prefix is now optional (detected from the file names).
 # CHANGELOG: 2026-11-23 option --material removed: "glass" is a fixed value required by cppxdic (folder speckles/glass, file names).
+# CHANGELOG: 2026-12-15 short names <prefix>_<NNN>_cam_<id>.mp4 accepted (output without F..S.. part).
 # CHANGELOG: 2026-11-18 the two numbers before _trialNNN accept any number of digits (NC_osc
 #            names carry NbFrCam, up to 4 digits); the rolling names give the same result.
 # =============================================================================
@@ -103,6 +111,8 @@ esac
 # oscillation project "F" holds NbFrCam and "S" the fps (only a label: cppxdic looks for
 # _<trial>_ right after "speckles").
 RE="^(.+)_([0-9]{3})_([0-9]+)_([0-9]+)_trial([0-9]{3})_cam_(.+)\.mp4$"
+# Short names without force / speed / counter: <prefix>_NNN_cam_<id>.mp4 (tried second).
+RE_SHORT="^(.+)_([0-9]{3})_cam_(.+)\.mp4$"
 
 declare -A SEEN=()
 declare -A PREFIXES_FOUND=()
@@ -121,12 +131,21 @@ for f in "${SRC_VID}"/*.mp4; do
         n_excl=$((n_excl + 1))
         continue
     fi
-    if [[ "${old}" =~ ${RE} ]] && { [[ -z "${PREFIX}" ]] || [[ "${BASH_REMATCH[1]}" == "${PREFIX}" ]]; }; then
+    matched=0
+    if [[ "${old}" =~ ${RE} ]]; then
         pfx="${BASH_REMATCH[1]}"
         t="${BASH_REMATCH[2]}"; fo="${BASH_REMATCH[3]}"; sp="${BASH_REMATCH[4]}"
         ac="${BASH_REMATCH[5]}"; cam="${BASH_REMATCH[6]}"
-        PREFIXES_FOUND["${pfx}"]=1
         new="${SUBJECT}_${MATERIAL}_speckles_${t}_F${fo}S${sp}_cam_${cam}.mp4"
+        matched=1
+    elif [[ "${old}" =~ ${RE_SHORT} ]]; then
+        pfx="${BASH_REMATCH[1]}"
+        t="${BASH_REMATCH[2]}"; fo=""; sp=""; ac=""; cam="${BASH_REMATCH[3]}"
+        new="${SUBJECT}_${MATERIAL}_speckles_${t}_cam_${cam}.mp4"
+        matched=1
+    fi
+    if [[ ${matched} -eq 1 ]] && { [[ -z "${PREFIX}" ]] || [[ "${pfx}" == "${PREFIX}" ]]; }; then
+        PREFIXES_FOUND["${pfx}"]=1
         key="${t}|${cam}"
         if [[ -n "${SEEN[$key]:-}" ]]; then
             echo "ERROR: two source files map to trial ${t} cam ${cam}: ${SEEN[$key]} and ${old}" >&2

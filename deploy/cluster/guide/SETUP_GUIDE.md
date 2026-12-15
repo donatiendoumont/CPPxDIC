@@ -201,7 +201,7 @@ scp -r "<local_folder>\<subject>" lemaitre4:/globalscratch/ucl/inma/<login>/data
 
 It can take a while for several GB. `<local_folder>` is where the subject folder is on your PC. The `<dataset>` folder name is the one you will write in `RAW_DIR` ([Part B](#part-b-create-your-project-from-the-template)).
 
-Video names look like `slip_and_roll_DD3_001_2006_050_trial003_cam_1.mp4`; the next step renames them so the trial number cannot be mixed up with other numbers.
+Video names look like `slip_and_roll_DD3_001_2006_050_trial003_cam_1.mp4`, or, for the short acquisitions without force, speed or counter, `DM_block2_001_cam_1.mp4`; the next step renames them so the trial number cannot be mixed up with other numbers.
 
 **Microneurography (MNG) data.** The folder is organised differently: `expe008` is one subject, and below it the trial variants are separated by acquisition unit and block (`expe008/cam/U01/vid/`, `expe008/cam/U03/vid/`, and `expe008/protocol/`). Copy the whole `expe008` folder as it is, with the same `scp` command. Staging ([C2](#c2-stage-the-videos)) then creates one *staged subject* per unit and block, for example `expe008_U01_block1`; this staged name is the one you write in the `subject` column of the CSV.
 
@@ -330,6 +330,10 @@ Protocol    : .../data/.../<subject>/protocol  ->  .../data_staged/<project>/raw
 ```
 
 Check that `skipped` is 0 and the number matched is what you expect. Then run **the same command with `--apply` added at the end**.
+
+**Short names (since 2026-12-15).** A name without force, speed, counter or date, `<prefix>_<NNN>_cam_<id>.mp4` (for example `DM_block2_001_cam_1.mp4`), is accepted too and becomes `<subject>_glass_speckles_<NNN>_cam_<id>.mp4` (`DM_block2_glass_speckles_001_cam_1.mp4`). The columns of `video_name_map_<subject>.csv` for force, speed and counter are then empty. Keep **one subject per block**, as for MNG: put each block in its own source folder (`<RAW_DIR>/DM_block2/vid/`, `<RAW_DIR>/DM_block3/vid/`) and give `--subject DM_block2`. Do not mix several blocks in one `vid/` folder: the trial number alone would no longer tell them apart.
+
+**Why the program accepts this name.** `cppxdic` looks for `<subject>_glass_speckles_<NNN>`, then optionally anything (`_F150S010`, `_x`, ...), then `_cam_<id>`. Before 2026-12-15 something had to sit between the trial number and `_cam_`, so `..._speckles_001_cam_1.mp4` was not found by the strict pattern; the middle part is now optional (`(_.*)?` in `findCameraVideo`, `mirrored_mode.cpp`, and `find_video_file`, `utils.cpp`). Names with the `F..S..` part keep working. This change needs the image built on or after 2026-12-15.
 
 **MNG (microneurography) data** have their own script, `stage_video_mng.sh`, because the folders and file names differ (`<expe>/cam/<unit>/vid/`, one protocol per block). One call stages one unit and creates one staged subject per block (`expe008_U01_block1`, `expe008_U01_block2`, ...), each with its protocol `MNG_Block<N>*.tsv`. Same rule: dry run first, then `--apply`:
 

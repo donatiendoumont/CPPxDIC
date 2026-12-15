@@ -22,6 +22,7 @@ The same 5 steps apply to both projects; only the `project.env` and the subject 
 
 `bash $GLOBALSCRATCH/stage_videos.sh --src-root $RAW_DIR --dst-root $DATA_DIR --subject NC_osc --apply`
 
+(Short names `<prefix>_<NNN>_cam_<id>.mp4`, e.g. `DM_block2_001_cam_1.mp4`, are accepted since 2026-12-15 and become `DM_block2_glass_speckles_001_cam_1.mp4`; one subject per block: `--subject DM_block2`, source `<RAW_DIR>/DM_block2/vid/`.)
 (subjects: DD4_rolling, NC_rolling for `rolling`; NC_osc for `osc`. The `glass` material of NC_osc is to be confirmed. Since 18/11/2026, `stage_videos.sh` accepts the 91 videos of NC_osc.)
 
 3 - reference files: `REF_MASK_<ref trial>_fr<NNNN>_pair<k>.mat` and `REF_SEED_<ref trial>_fr<NNNN>_pair<k>.mat` must be in `$OUTPUT_DIR/<subject>/glass/` (like `analysis/slip_and_roll_rolling/DD4_rolling/glass/`). `fr<NNNN>` = the frame of the reference trial on which the ROI and seed were drawn (4 digits); the program matches it to the first frame of each trial (control image `check_match_ref_pair<k>.png`). The reference trial is `ref_trial_id` of `dic_params.txt`, or the `ref_trial` column of the CSV row (step 4).

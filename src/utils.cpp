@@ -279,7 +279,8 @@ static bool ensure_dir(const std::string& path) {
 //
 // Expected container / codec:
 //   - Container : MP4 (.mp4). Files are matched by the regex naming convention
-//                 <subject>_<material>_speckles_<trial:3 digits>_*_cam_<id>.mp4
+//                 <subject>_<material>_speckles_<trial:3 digits>[_*]_cam_<id>.mp4
+//                 (the middle part is optional: ..._speckles_001_cam_1.mp4 is accepted)
 //                 e.g. S09_coating_speckles_007_545_050_trial005_cam_1.mp4
 //   - Codec     : any codec OpenCV's VideoCapture can decode via the system FFmpeg
 //                 backend (H.264/AVC is the tested codec). If VideoCapture cannot
@@ -299,12 +300,12 @@ static std::string find_video_file(const std::string& video_dir, const std::stri
                                    int cam_id) {
     if (!Utils::directoryExists(video_dir)) return "";
     // Strict pattern (historical naming):
-    //   <subject>_<material>_speckles_<trialname with 3 digits>_.*_cam_<cam_id>.mp4
+    //   <subject>_<material>_speckles_<trialname with 3 digits>(_.*)?_cam_<cam_id>.mp4
     //   e.g. S09_coating_speckles_007_545_050_trial005_cam_1.mp4
     // Relaxed fallback (other acquisition rigs, e.g. MNG "<subj>_<finger>_<block>_<trial>_..."):
     //   any file carrying "_<trialname>_" and ending in "_cam_<cam_id>.mp4" — the camera id
     //   is anchored so cam_1 never matches cam_10 / cam_1_0.
-    const std::regex strict(subject + "_" + material + "_speckles_" + trialname + "_.*_cam_" +
+    const std::regex strict(subject + "_" + material + "_speckles_" + trialname + "(_.*)?_cam_" +
                             std::to_string(cam_id) + "\\.mp4$");
     const std::regex relaxed(".*_" + trialname + "_.*_cam_" + std::to_string(cam_id) + "\\.mp4$");
 

@@ -85,14 +85,15 @@ std::string padNumber(int num, int width) {
 //
 // MATLAB import_raw_vid_MNG.m matches: <expID>_<unitID>_<trial>_*_cam_<id>.mp4 .
 // The C++ camerapairs convention (find_video_file in utils.cpp) is
-// <subject>_<material>_speckles_<trial>_.*_cam_<id>.*.mp4 . We accept either, plus a
+// <subject>_<material>_speckles_<trial>(_.*)?_cam_<id>.*.mp4 (the middle part is optional,
+// so DM_block2_glass_speckles_001_cam_1.mp4 matches). We accept either, plus a
 // permissive fallback that just requires "_cam_<id>" before the .mp4 extension, so the
 // mode works across both the MNG raw naming and the speckle naming.
 std::string findCameraVideo(const std::string& video_dir, const std::string& subject,
                             const std::string& material, const std::string& trialname, int cam_id) {
     if (!fs::exists(video_dir)) return "";
 
-    const std::regex pat_speckle(subject + "_" + material + "_speckles_" + trialname + "_.*_cam_" +
+    const std::regex pat_speckle(subject + "_" + material + "_speckles_" + trialname + "(_.*)?_cam_" +
                                  std::to_string(cam_id) + ".*\\.mp4$");
     const std::regex pat_mng(subject + "_.*_" + trialname + "_.*_cam_" + std::to_string(cam_id) +
                              ".*\\.mp4$");
