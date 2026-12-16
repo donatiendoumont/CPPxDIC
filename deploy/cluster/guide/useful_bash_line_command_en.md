@@ -47,6 +47,8 @@ Columns (one line per trial or group of trials):
 
 `source ~/CPPxDIC/deploy/cluster/submit_csv.sh $PROJECT_DIR/subject_trial.csv --run 1`
 
+The script asks which first frame to track, once for the whole CSV: the start of the movement(s) (`--start mov`) or the frame of the reference ROI, `fr<NNNN>` of the REF files (`--start ref`, same frame number in every trial). Add the option to skip the question.
+
 (`--run <NN>` is required: results in `$OUTPUT_DIR/<subject>/glass/run<NN>/<trial>/`, with a copy of the CSV and `configs/` in `run<NN>/`; a `run<NN>` that already holds another staged CSV is refused. It also sets `$RUN_ID`.)
 
 (Other CSV files created automatically: `video_name_map_<subject>.csv` in `$DATA_DIR` by `stage_videos.sh --apply`, a simple table of old/new video names.)

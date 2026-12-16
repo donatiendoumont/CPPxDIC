@@ -1,4 +1,4 @@
-subject,trial,mov,frame_jump
-DD4_rolling,2:3,4+5,
-NC_rolling,"[1,2,12]",3,
-NC_rolling,7,3:6,2
+subject,trial,mov,ref_trial,frame_jump
+DD4_rolling,2:3,4+5,,
+NC_rolling,"[1,2,12]",3,1,
+NC_rolling,7,3:6,,2

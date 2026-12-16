@@ -385,6 +385,20 @@ Principle: the script reads your CSV and the protocol copied in C2, computes the
 source ~/CPPxDIC/deploy/cluster/submit_csv.sh $PROJECT_DIR/subject_trial.csv --run 1
 ```
 
+**First tracked frame.** The script asks once, for all the rows of the CSV:
+
+```text
+First tracked frame, for ALL the rows of this CSV:
+  1) start of the selected movement(s), from the protocol
+  2) frame on which the ROI of the reference trial was drawn (fr<NNNN> of the REF files)
+Choice [1/2]:
+```
+
+- **1**: the window starts at the first frame of the movement(s) of `mov`, as computed from the protocol.
+- **2**: the window starts at frame `NNNN` of `REF_MASK_<ref>_fr<NNNN>_pair<k>.mat`, where `<ref>` is the `ref_trial` of the row (else `ref_trial_id`). The **same frame number** is used in every trial. The end frame stays the end of the movement(s). The REF files must already be on the cluster (A9) for every processed pair, with the same frame; the script stops otherwise, or if that frame is not before the end frame.
+
+To answer in advance, add `--start mov` or `--start ref` after `--run 1`. A frame typed by hand in the CSV is kept.
+
 The run number (`--run`, 1 to 99) names the results folder `run01`, `run02`, ...: two runs of the same trials (for example with other frame windows) never overwrite each other. The script copies your CSV, the staged CSV and `configs/` into `$OUTPUT_DIR/<subject>/glass/run<NN>/` as a trace of what was run. It refuses a run number whose folder already holds another staged CSV (choose a new number); the same CSV is accepted (resubmission).
 
 ```text

@@ -23,6 +23,7 @@
 #  them in your shell.)
 #
 # Arguments: <csv> --run <NN> [options of ${FRAME_SCRIPT}, e.g. --dry-run --force --mov 4+5]
+#   The frame script asks which first frame to track (--start mov|ref answers in advance).
 #   csv   source CSV (required, no default). The source is never modified.
 #   --run run number, 1-99 (required): results in run<NN>/. Refused when run<NN>/ already holds
 #         a different staged CSV (pick another number; nothing is overwritten).

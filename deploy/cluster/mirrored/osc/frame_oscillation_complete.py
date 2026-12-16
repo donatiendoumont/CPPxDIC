@@ -41,6 +41,7 @@ under speckles/<material>), e.g.:
 CHANGELOG
 2026-11-18  created (Relative=2 oscillation movement, nbr_osc, Nosc from the protocol)
 2026-12-11  column `phase` renamed `mov`, option --phase renamed --mov
+2026-12-16  --start mov|ref (from frame_standard_complete.py)
 """
 
 import math

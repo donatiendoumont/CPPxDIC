@@ -52,6 +52,16 @@ already filled in the source are kept as typed; --force overwrites them. The res
 --in-place, after a backup). With --expand-only only step 1 is done (no protocol read).
 Standard library only. frame_oscillation_complete.py imports this file (from its own folder or from here).
 
+FIRST TRACKED FRAME (--start, one answer for the whole CSV; asked in the terminal when not given):
+    --start mov   the first frame of the selected movement(s), from the protocol;
+    --start ref   the frame on which the ROI of the reference trial was drawn: the NNNN of
+                  REF_MASK/REF_SEED_<ref>_fr<NNNN>_pair<k>.mat in <OUTPUT_DIR>/<subject>/<material>/
+                  (<ref> = ref_trial of the row, else ref_trial_id of dic_params.txt). The SAME
+                  frame number is used in every trial of the row's reference. The end frame stays
+                  the end of the selected movement(s). The REF files of every processed pair must
+                  exist and carry the same frame.
+Frames typed by hand in the CSV are kept (--force overwrites them).
+
 Protocol folder searched per subject (change with --protocol-dir-template or --protocol-file):
     {data_root}/{subject}/speckles/{material}/protocol/*.tsv     (exactly one .tsv)
 
@@ -61,6 +71,8 @@ CHANGELOG
 2026-12-11  optional column ref_trial (reference trial per row), copied to the staged CSV
 2026-12-11  frame_rolling_complete_csv.py removed: the rolling project uses this script (4+5 =
             slide+relax, same windows)
+2026-12-16  --start mov|ref: first tracked frame = start of the movement(s) or the frame of the
+            reference ROI (asked once per CSV when not given)
 2026-12-11  column `phase` renamed `mov` and option --phase renamed --mov (no "phase" any more);
             a `phase` header or --phase stops with a message saying to rename it
 """
@@ -246,6 +258,103 @@ def standard_window(proto, trial, row, args):
     return w
 
 
+# --------------------------------------------------------------------------- first frame
+START_QUESTION = """
+First tracked frame, for ALL the rows of this CSV:
+  1) start of the selected movement(s), from the protocol
+  2) frame on which the ROI of the reference trial was drawn (fr<NNNN> of the REF files)"""
+
+
+def choose_start(args, ap):
+    """'mov' or 'ref': --start, else ask in the terminal."""
+    if args.start:
+        return args.start
+    if not sys.stdin.isatty():
+        ap.error("give --start mov or --start ref (no terminal to ask the question)")
+    print(START_QUESTION)
+    while True:
+        try:
+            answer = input("Choice [1/2]: ").strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            sys.exit("\nERROR: no choice made; nothing written.")
+        if answer in ("1", "mov"):
+            return "mov"
+        if answer in ("2", "ref"):
+            return "ref"
+        print("Please type 1 or 2.")
+
+
+def read_dic_params(path):
+    """key = value lines of dic_params.txt ('#' starts a comment)."""
+    if not path or not os.path.isfile(path):
+        raise RuntimeError(f"dic_params.txt not found ({path!r}): set CONFIG_DIR (source "
+                           "project.env) or give --dic-params")
+    params = {}
+    with open(path, encoding="utf-8-sig") as f:
+        for line in f:
+            line = line.split("#", 1)[0]
+            if "=" in line:
+                key, value = line.split("=", 1)
+                params[key.strip()] = value.strip()
+    return params
+
+
+def processed_pairs(params):
+    """Stereopairs that cppxdic will process: mirrored_pairs, else 1..mirrored_num_pair."""
+    listed = [int(t) for t in re.split(r"[,;\s\[\]]+", params.get("mirrored_pairs", "")) if t]
+    if listed:
+        return listed
+    num = int(params.get("mirrored_num_pair") or 0)
+    if num < 1:
+        raise RuntimeError("mirrored_pairs / mirrored_num_pair not found in dic_params.txt")
+    return list(range(1, num + 1))
+
+
+def reference_frame(ref_dir, ref_trial, pairs):
+    """Frame NNNN of REF_MASK/REF_SEED_<ref>_fr<NNNN>_pair<k>.mat, the same for every pair."""
+    if not os.path.isdir(ref_dir):
+        raise RuntimeError(f"REF folder not found: {ref_dir}")
+    names = os.listdir(ref_dir)
+    frames = {}
+    for kind in ("REF_MASK", "REF_SEED"):
+        for k in pairs:
+            pat = re.compile(rf"^{kind}_{ref_trial:03d}_fr([0-9]+)_pair{k}\.mat$")
+            found = [m for m in map(pat.match, names) if m]
+            if len(found) != 1:
+                raise RuntimeError(f"{len(found)} file(s) {kind}_{ref_trial:03d}_fr*_pair{k}.mat "
+                                   f"in {ref_dir} (expected exactly 1)")
+            frames[f"{kind} pair{k}"] = int(found[0].group(1))
+    if len(set(frames.values())) != 1:
+        raise RuntimeError(f"the REF files of trial {ref_trial} carry different frames: "
+                           + ", ".join(f"{n}=fr{v:04d}" for n, v in frames.items()))
+    return next(iter(frames.values()))
+
+
+def apply_reference_start(window, row, args, cache):
+    """Replace the start of the window by the frame of the reference ROI (--start ref)."""
+    if "params" not in cache:
+        cache["params"] = read_dic_params(args.dic_params)
+    params = cache["params"]
+    ref = int(row["ref"] or params.get("ref_trial_id") or 0)
+    if ref < 1:
+        raise RuntimeError("--start ref needs a reference trial: ref_trial in the CSV or "
+                           "ref_trial_id >= 1 in dic_params.txt")
+    if not args.output_dir:
+        raise RuntimeError("--start ref needs the results folder: set OUTPUT_DIR (source "
+                           "project.env) or give --output-dir")
+    ref_dir = args.ref_dir_template.format(output_dir=args.output_dir, subject=row["subject"],
+                                           material=args.material)
+    if (ref_dir, ref) not in cache:
+        cache[(ref_dir, ref)] = reference_frame(ref_dir, ref, processed_pairs(params))
+    frame = cache[(ref_dir, ref)]
+    if frame >= window["end"]:
+        raise RuntimeError(f"REF frame {frame} (trial {ref}) is not before the end frame "
+                           f"{window['end']} of the selected movement(s)")
+    window["mov_start"] = window["start"]
+    window["start"] = frame
+    window["label"] += f"; start=REF trial {ref} fr{frame:04d} (mov starts at {window['mov_start']})"
+
+
 # --------------------------------------------------------------------------- csv io
 def read_csv(path, extra_cols=()):
     """Read the source CSV. Returns (rows as dicts, set of recognised column names)."""
@@ -356,6 +465,17 @@ def make_parser(description, mov_default=None, mov_help=""):
     ap.add_argument("--expand-only", action="store_true",
                     help="only expand trial ranges/lists into one row per trial "
                          "(no protocol is read; the mov column is kept)")
+    ap.add_argument("--start", choices=["mov", "ref"],
+                    help="first tracked frame: 'mov' = start of the movement(s), 'ref' = frame "
+                         "of the reference ROI (asked in the terminal when not given)")
+    ap.add_argument("--dic-params",
+                    default=os.path.join(os.environ.get("CONFIG_DIR", ""), "dic_params.txt")
+                    if os.environ.get("CONFIG_DIR") else "",
+                    help="dic_params.txt for --start ref (default: $CONFIG_DIR/dic_params.txt)")
+    ap.add_argument("--output-dir", default=os.environ.get("OUTPUT_DIR", ""),
+                    help="results folder holding the REF files (default: $OUTPUT_DIR)")
+    ap.add_argument("--ref-dir-template", default="{output_dir}/{subject}/{material}",
+                    help="folder of the REF files (default: %(default)s)")
     ap.add_argument("--output", help="write here (default: <csv>_staged.csv; the source "
                                      "CSV is never modified)")
     ap.add_argument("--in-place", action="store_true",
@@ -403,6 +523,8 @@ def run_pipeline(args, ap, window_fn, protocol_columns, extra_cols=()):
         return
 
     # ---- step 2: frame window from the protocol
+    start_mode = choose_start(args, ap)          # asked once for the whole CSV
+    ref_cache = {}
     cache, problems, summary, table = {}, 0, [], []
     for r in rows:
         subject = r["subject"]
@@ -413,6 +535,8 @@ def run_pipeline(args, ap, window_fn, protocol_columns, extra_cols=()):
                 cache[subject] = (pf, read_protocol(pf, protocol_columns))
             pf, proto = cache[subject]
             w = window_fn(proto, trial, r, args)
+            if start_mode == "ref":
+                apply_reference_start(w, r, args, ref_cache)
         except Exception as e:  # keep going: report every problem at the end
             problems += 1
             summary.append(f"  {subject},{r['trial']}: ERROR {e}")
@@ -450,7 +574,9 @@ def run_pipeline(args, ap, window_fn, protocol_columns, extra_cols=()):
         table.append([subject, str(trial), r["start"], r["end"], r["jump"]]
                      + [r[k] for k in ref_key])
 
-    print(f"Step 2: protocol-based windows for {len(rows)} row(s):")
+    print(f"Step 2: protocol-based windows for {len(rows)} row(s), first frame = "
+          + ("frame of the reference ROI" if start_mode == "ref"
+             else "start of the movement(s)") + ":")
     print("\n".join(summary))
     if problems:
         sys.exit(f"ERROR: {problems} row(s) could not be computed; nothing written.")

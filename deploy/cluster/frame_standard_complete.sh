@@ -8,6 +8,8 @@
 #     csv   : subject_trial.csv to complete   (required, no default)
 #   Data folder: $DATA_ROOT, else $DATA_DIR/rawdata (DATA_DIR is already exported).
 #   Extra options are passed to the Python script (--dry-run, --force, --verbose, --mov ...).
+#   --start mov|ref : first tracked frame = start of the movement(s), or frame of the reference
+#     ROI (fr<NNNN> of the REF files). Without it the script asks once for the whole CSV.
 #   frame_jump is NOT an option: write it in the `frame_jump` column of the CSV
 #   (an empty cell = the value of dic_params.txt).
 #
@@ -44,6 +46,7 @@
 # 2026-12-11  column `phase` renamed `mov`, option --phase renamed --mov
 # 2026-12-11  frame_rolling_complete_csv.sh removed; the rolling project uses this script
 # 2026-12-11  optional column ref_trial (reference trial per row), copied to the staged CSV
+# 2026-12-16  --start mov|ref (asked once per CSV when not given)
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
