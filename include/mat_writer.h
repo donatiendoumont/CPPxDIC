@@ -102,7 +102,7 @@ public:
      * Write dic_info_data_target_pairX.mat file
      * Structure:
      * - actual_fps_meas (int)
-     * - idxframe (uint8 1D array)
+     * - idxframe (double 1D array)
      * 
      * @param filename Output MAT filename
      * @param fps FPS value

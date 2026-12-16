@@ -452,12 +452,13 @@ bool MatWriter::writeTrialInfoFile(const std::string& filename,
         return false;
     }
     
-    // Write idxframe as uint8 1D array
-    std::vector<uint8_t> idx_data(frame_indices.begin(), frame_indices.end());
+    // Write idxframe as double (MATLAB default): a narrower type truncates long videos
+    // (uint8 wrapped to 0 after frame 255).
+    std::vector<double> idx_data(frame_indices.begin(), frame_indices.end());
     std::vector<size_t> dims = {idx_data.size()};
     
     bool success = writeArrayVariable(matfp, "idxframe", idx_data.data(), dims,
-                                     MAT_T_UINT8, MAT_C_UINT8);
+                                     MAT_T_DOUBLE, MAT_C_DOUBLE);
     
     Mat_Close(matfp);
     return success;
