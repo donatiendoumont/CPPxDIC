@@ -14,6 +14,7 @@
 #include <iostream>
 #include <filesystem>
 #include <cmath>
+#include <limits>
 
 namespace cppxdic {
 
@@ -119,7 +120,11 @@ SeedPoint ROIManager::loadSeedFromMat(const std::string& seed_file) {
                 const uint16_t* data = static_cast<const uint16_t*>(seed_var->data);
                 seed.pw = {static_cast<int>(data[0]), static_cast<int>(data[1])};
             }
-            LOG_DEBUG << "  Loaded seed point: (" << seed.pw[0] << ", " << seed.pw[1] << ")";
+            // REF_SEED MAT files store MATLAB one-based [x,y]. All internal
+            // pixel/subset coordinates (including native ROI-centre seeds) are zero-based.
+            --seed.pw[0];
+            --seed.pw[1];
+            LOG_DEBUG << "  Loaded zero-based seed point: (" << seed.pw[0] << ", " << seed.pw[1] << ")";
         }
     }
     
@@ -165,6 +170,34 @@ std::vector<int> ROIManager::mapSubset2Pixel(const std::vector<int>& subset_coor
         static_cast<int>(std::round(subset_coords[0] * scalefactor)),
         static_cast<int>(std::round(subset_coords[1] * scalefactor))
     };
+}
+
+// Nearest subset-grid point (0-based pixel, multiple of spacing+1) inside the ROI.
+// Ncorr fills the field in +/-(spacing+1) steps from the seed pixel, so an off-grid
+// seed shifts every measurement off its grid label; MATLAB Ncorr snaps the seed
+// (ncorr_abr_gui_setseeds.m). Returns {} if no grid point lies within 3 grid steps.
+std::vector<int> ROIManager::snapSeedToGrid(const std::vector<int>& pixel_coords,
+                                            int subset_spacing,
+                                            const cv::Mat& roi_mask) {
+    const int s = subset_spacing + 1;
+    const std::vector<int> sw = mapPixel2Subset(pixel_coords, subset_spacing);
+    auto inside = [&](int gx, int gy) {
+        const int x = gx * s, y = gy * s;
+        return x >= 0 && y >= 0 && x < roi_mask.cols && y < roi_mask.rows &&
+               roi_mask.at<uchar>(y, x) != 0;
+    };
+    if (inside(sw[0], sw[1])) return {sw[0] * s, sw[1] * s};
+    double best = std::numeric_limits<double>::max();
+    std::vector<int> out;
+    for (int dy = -3; dy <= 3; ++dy) {
+        for (int dx = -3; dx <= 3; ++dx) {
+            if (!inside(sw[0] + dx, sw[1] + dy)) continue;
+            const double d = std::hypot((sw[0] + dx) * s - pixel_coords[0],
+                                        (sw[1] + dy) * s - pixel_coords[1]);
+            if (d < best) { best = d; out = {(sw[0] + dx) * s, (sw[1] + dy) * s}; }
+        }
+    }
+    return out;
 }
 
 std::vector<int> ROIManager::mapPointCoordinate(const std::vector<int>& point_sw,

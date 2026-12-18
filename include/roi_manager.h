@@ -45,7 +45,8 @@ public:
      * Load seed point from MAT file
      * 
      * @param seed_file Path to seed MAT file
-     * @return Seed point coordinates [x, y] in pixel world
+     * MATLAB seed_point is one-based; conversion to zero-based occurs here.
+     * @return Zero-based seed point coordinates [x, y] in pixel world
      */
     static SeedPoint loadSeedFromMat(const std::string& seed_file);
     
@@ -82,6 +83,15 @@ public:
     static std::vector<int> mapSubset2Pixel(const std::vector<int>& subset_coords,
                                                int subset_spacing);
     
+    /**
+     * Snap a 0-based pixel seed to the nearest subset-grid point inside the ROI
+     * (multiple of subset_spacing+1), as MATLAB Ncorr does before seeding.
+     * Returns an empty vector if no grid point lies within 3 grid steps.
+     */
+    static std::vector<int> snapSeedToGrid(const std::vector<int>& pixel_coords,
+                                           int subset_spacing,
+                                           const cv::Mat& roi_mask);
+
     /**
      * Map point coordinates using displacement fields
      * Equivalent to map_pointcoordinate.m
