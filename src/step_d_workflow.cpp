@@ -1087,6 +1087,20 @@ void StepDWorkflow::formatDic2DPairResults(const Config& config,
             return valid2(cy, cx) ? arr(cy, cx) : nan;
         };
 
+        auto worstNeighbourCorr = [&](const auto& arr, double rx, double ry) -> double {
+            const int x0 = static_cast<int>(std::floor(rx));
+            const int y0 = static_cast<int>(std::floor(ry));
+            double worst = nan;
+            for (int sy = y0; sy <= y0 + 1; ++sy) {
+                for (int sx = x0; sx <= x0 + 1; ++sx) {
+                    if (sx < 0 || sy < 0 || sx >= W2 || sy >= H2 || !valid2(sy, sx)) continue;
+                    const double c = arr(sy, sx);
+                    if (std::isnan(worst) || c > worst) worst = c;
+                }
+            }
+            return worst;
+        };
+
         Points2D pts2d;
         pts2d.x.reserve(Pref.size());
         pts2d.y.reserve(Pref.size());
@@ -1097,9 +1111,9 @@ void StepDWorkflow::formatDic2DPairResults(const Config& config,
             const auto [y, x] = roi_coords[idx];
             const double u12 = u12_full(y, x);
             const double v12 = v12_full(y, x);
-            corrcoef.push_back(valid2(y, x) ? cc2_array(y, x) : nan);
 
             if (!valid12(y, x)) {
+                corrcoef.push_back(nan);
                 pts2d.x.push_back(nan);
                 pts2d.y.push_back(nan);
                 continue;
@@ -1109,6 +1123,10 @@ void StepDWorkflow::formatDic2DPairResults(const Config& config,
             const double cam2_ry = static_cast<double>(y) + v12 / static_cast<double>(Factor);
             const double u2_mapped = interpolateWeighted(u2_array, cam2_rx, cam2_ry);
             const double v2_mapped = interpolateWeighted(v2_array, cam2_rx, cam2_ry);
+            // Correlation at the same mapped view-2 location as the displacement
+            // (MATLAB step2_dic_finish: worst = largest coefficient of the four
+            // neighbouring view-2 subsets), not at the view-1 grid cell (y, x).
+            corrcoef.push_back(worstNeighbourCorr(cc2_array, cam2_rx, cam2_ry));
 
             if (std::isnan(u2_mapped) || std::isnan(v2_mapped)) {
                 pts2d.x.push_back(nan);
