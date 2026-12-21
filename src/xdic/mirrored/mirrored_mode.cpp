@@ -351,8 +351,19 @@ ncorr::DIC_analysis_output runViewDic(const Config& config, const cv::Mat& ref_i
     // two mirror views see the fingertip under different perspectives and the seed
     // converges around corrcoef 0.5, which the tracking gate rejects.
     const bool is_matching = cur_imgs.size() <= 2;
+    // Seed on the subset grid (MATLAB Ncorr behaviour): Ncorr fills the field in
+    // +/-scalefactor steps from this pixel, so it fixes where every point is measured.
+    const std::vector<int> seed_grid =
+        cppxdic::ROIManager::snapSeedToGrid(seed_point.pw, step_params.spacing, roi_mask);
+    if (seed_grid.empty()) {
+        throw std::runtime_error("mirrored: could not seed: no subset-grid point inside the ROI "
+                                 "near seed (" + std::to_string(seed_point.pw[0]) + "," +
+                                 std::to_string(seed_point.pw[1]) + ")");
+    }
+    LOG_INFO << "    seed (" << seed_point.pw[0] << "," << seed_point.pw[1]
+             << ") snapped to subset grid (" << seed_grid[0] << "," << seed_grid[1] << ")";
     ncorr::DIC_analysis_parallel_input in(
-        dic_input, {ncorr::SeedParams(seed_point.pw[0], seed_point.pw[1])},
+        dic_input, {ncorr::SeedParams(seed_grid[0], seed_grid[1])},
         config.ncorr_seeds_are_optimized);
     in.fixed_step_ref = config.ncorr_fixed_step_ref;
     in.cutoff_max_diffnorm = config.ncorr_cutoff_max_diffnorm;
