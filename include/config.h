@@ -83,6 +83,13 @@ public:
     // Set by dic_params.txt `run_id` or the --run CLI option (2026-12-11).
     int run_id = 1;
 
+    // Tracking target (2026-12-22): "finger" (default) or "support" (a zone that is not the
+    // finger). The support reads REF_MASK_SUPPORT_<ref>_fr<NNNN>_pair<k>.mat / REF_SEED_SUPPORT_...,
+    // writes in <run>/<trial>/support/, tracks only the pairs that have such REF files, and loads
+    // <name>_support.txt (dic_params / ncorr_params) on top of the finger parameters. Set by --target.
+    std::string track_target = "finger";
+    bool trackSupport() const { return track_target == "support"; }
+
     // DIC parameters (from dic_param.m)
     std::string subject_id = "S09";                    // Subject identifier
     int material_id = 2;                               // Material identifier

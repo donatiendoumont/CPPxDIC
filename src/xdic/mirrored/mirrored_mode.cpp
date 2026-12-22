@@ -628,6 +628,7 @@ bool processPair(const Config& config, int trial, const ViewPair& vp, int frameS
     std::ostringstream odir;
     odir << config.dic_path << "/" << config.subject_id << "/" << config.material << "/"
          << Utils::runDirName(config.run_id) << "/" << padNumber(trial, 3);
+    if (config.trackSupport()) odir << "/support";   // never mixed with the finger results
     const std::string out_dir = odir.str();
     const std::string ps = "_pair" + std::to_string(vp.stereopair);
     ensureDir(out_dir);
@@ -641,6 +642,7 @@ bool processPair(const Config& config, int trial, const ViewPair& vp, int frameS
     bp.trial = padNumber(trial, 3);
     bp.stereopair = vp.stereopair;
     bp.run = Utils::runDirName(config.run_id);
+    bp.ref_tag = config.trackSupport() ? "SUPPORT_" : "";
     bp.reftrial = padNumber(config.ref_trial_id, 3);
     bp.outputPath = out_dir;
     bp.baseResultPath = config.dic_path;
@@ -907,6 +909,25 @@ bool processPair(const Config& config, int trial, const ViewPair& vp, int frameS
 
 } // namespace
 
+// Support target: state of the REF files of one pair for the reference trial.
+// 1 = REF_MASK_SUPPORT_ and REF_SEED_SUPPORT_ found, 0 = none, -1 = only one of the two
+// (or masks and seeds drawn on different frames).
+static int supportRefState(const Config& config, int pair) {
+    cppxdic::BaseParameters bp;
+    bp.subject = config.subject_id;
+    bp.material = config.material;
+    bp.stereopair = pair;
+    bp.run = Utils::runDirName(config.run_id);
+    bp.ref_tag = "SUPPORT_";
+    bp.reftrial = padNumber(config.ref_trial_id, 3);
+    bp.baseResultPath = config.dic_path;
+    if (!Utils::resolveRefFiles(bp)) return -1;
+    const bool has_mask = fs::exists(bp.roifile);
+    const bool has_seed = fs::exists(bp.seedfile);
+    if (has_mask && has_seed) return 1;
+    return (!has_mask && !has_seed) ? 0 : -1;
+}
+
 bool run(const Config& config, const std::vector<int>& trials_in) {
     LOG_INFO << "-------------------------------------------";
     LOG_INFO << "xDIC mirrored-camera (MNG) mode";
@@ -962,9 +983,31 @@ bool run(const Config& config, const std::vector<int>& trials_in) {
         LOG_INFO << "Pairs: [" << pl.str() << "]";
     }
 
+    if (config.trackSupport()) {
+        LOG_INFO << "Tracking target: SUPPORT (REF_MASK_SUPPORT_/REF_SEED_SUPPORT_ files of reference trial "
+                 << config.ref_trial_id << "; only the pairs that have them; results in <trial>/support/)";
+    }
+
     bool all_ok = true;
     for (int trial : trials) {
+        int n_pairs_run = 0;
         for (int pair : pairs_to_run) {
+            if (config.trackSupport()) {
+                const int state = supportRefState(config, pair);
+                if (state == 0) {
+                    LOG_INFO << "mirrored: pair " << pair << ": no support REF files, skipped";
+                    continue;
+                }
+                if (state < 0) {
+                    LOG_ERROR << "mirrored: pair " << pair
+                              << ": incomplete support REF files (REF_MASK_SUPPORT_ and REF_SEED_SUPPORT_"
+                                 " of reference trial " << config.ref_trial_id
+                              << " must both exist, drawn on the same frame)";
+                    all_ok = false;
+                    continue;
+                }
+            }
+            ++n_pairs_run;
             ViewPair vp;
             try {
                 vp = resolveViewPair(pair, cam_order);
@@ -985,6 +1028,11 @@ bool run(const Config& config, const std::vector<int>& trials_in) {
                 LOG_ERROR << "mirrored: trial " << trial << " pair " << pair << " failed";
                 all_ok = false;
             }
+        }
+        if (config.trackSupport() && n_pairs_run == 0) {
+            LOG_ERROR << "mirrored: trial " << trial << ": no pair has support REF files (reference trial "
+                      << config.ref_trial_id << ")";
+            all_ok = false;
         }
     }
 

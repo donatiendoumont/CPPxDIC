@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 #include <chrono>
+#include <filesystem>
 #include <getopt.h>
 #include "config.h"
 #include "dic_analysis.h"
@@ -36,7 +37,8 @@ enum {
     OPT_STAGES,
     OPT_PAIR,
     OPT_CAM,
-    OPT_RUN
+    OPT_RUN,
+    OPT_TARGET
 };
 
 // Print usage information
@@ -49,6 +51,11 @@ void print_usage(const char* prog_name) {
               << "      --run <num>            Run number (1-99): results go to\n"
               << "                               <dic_path>/<subject>/<material>/run<NN>/<trial>/\n"
               << "                               (overrides dic_params.txt run_id; default 1)\n"
+              << "      --target <name>        finger (default) or support: the support is a zone that is\n"
+              << "                               not the finger (REF_MASK_SUPPORT_/REF_SEED_SUPPORT_ files,\n"
+              << "                               results in <trial>/support/, pairs without those files are\n"
+              << "                               skipped, dic_params_support.txt / ncorr_params_support.txt\n"
+              << "                               override the finger parameters when present)\n"
               << "  -C, --config <file>        Unified config file (default: config/default.cfg)\n"
               << "  -d, --dic-params <file>    DIC parameters file (default: dic_params.txt)\n"
               << "  -n, --ncorr-params <file>  NCorr parameters file (default: ncorr_params.txt)\n"
@@ -102,6 +109,7 @@ int main(int argc, char* argv[]) {
     std::string subject_override = "";
     int reftrial_override = -1;
     int run_override = -1;
+    std::string target_override;   // --target finger|support
     std::string config_file = "config/default.cfg";
     std::string dic_params_file = "dic_params.txt";
     std::string ncorr_params_file = "ncorr_params.txt";
@@ -144,6 +152,7 @@ int main(int argc, char* argv[]) {
                                            {"pair", required_argument, 0, OPT_PAIR},
                                            {"cam", required_argument, 0, OPT_CAM},
                                            {"run", required_argument, 0, OPT_RUN},
+                                           {"target", required_argument, 0, OPT_TARGET},
                                            {"help", no_argument, 0, 'h'},
                                            {0, 0, 0, 0}};
 
@@ -180,6 +189,13 @@ int main(int argc, char* argv[]) {
                 break;
             case OPT_RUN:
                 run_override = std::stoi(optarg);
+                break;
+            case OPT_TARGET:
+                target_override = optarg;
+                if (target_override != "finger" && target_override != "support") {
+                    std::cerr << "--target must be finger or support (got '" << target_override << "')\n";
+                    return 1;
+                }
                 break;
             case OPT_TRIAL:
                 single_trial = std::stoi(optarg);
@@ -354,6 +370,29 @@ int main(int argc, char* argv[]) {
         config.loadFromDicParamsFile(dic_params_file);
         config.loadFromNcorrParamsFile(ncorr_params_file);
         config.loadFromVisualizationParamsFile(viz_params_file);
+
+        // Support target: <name>_support.txt (same folder) overrides the finger values, key by key.
+        // Without such a file the support uses the finger parameters.
+        if (target_override == "support") {
+            config.track_target = "support";
+            auto supportVariant = [](const std::string& f) {
+                const std::filesystem::path p(f);
+                return (p.parent_path() / (p.stem().string() + "_support" + p.extension().string())).string();
+            };
+            for (const std::string& base : {dic_params_file, ncorr_params_file}) {
+                const std::string sup = supportVariant(base);
+                if (std::filesystem::exists(sup)) {
+                    LOG_INFO << "Support target: overriding with " << sup;
+                    if (base == dic_params_file) {
+                        config.loadFromDicParamsFile(sup);
+                    } else {
+                        config.loadFromNcorrParamsFile(sup);
+                    }
+                } else {
+                    LOG_INFO << "Support target: no " << sup << ", using the finger parameters";
+                }
+            }
+        }
 
         // Tier 3: command-line overrides (highest priority)
         if (!subject_override.empty()) {

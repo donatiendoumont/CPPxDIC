@@ -48,3 +48,23 @@ trial (ncorr) and the ROI/seed are moved; control image `check_match_ref_pair<k>
 the pair with an error (no silent fallback).
 
 A shell keeps the variables of the last `project.env` it sourced: check with `echo $PROJECT_NAME`.
+
+### Tracking a support (a zone that is not the finger), since 2026-12-22
+
+Same videos (nothing is copied), same CSV rows, same frame window. In MATLAB, `run_prepa_dic(..., 'track_support', true)`
+draws the ROI and seed of the support (pairs where it is not visible: skip them) and writes
+`REF_MASK_SUPPORT_<ref trial>_fr<NNNN>_pair<k>.mat` / `REF_SEED_SUPPORT_...` next to the finger REF files
+(`transfert_references_to_server.m` copies both families). On the server:
+
+```bash
+source ~/CPPxDIC/deploy/cluster/submit_csv.sh $PROJECT_DIR/subject_trial.csv --run 3 --target support
+# then the same sbatch line as above (it picks up $TARGET from the environment)
+```
+
+- Only the pairs that have both support REF files are tracked; the others are skipped with a log line. A pair with
+  only one of the two files is an error; no pair at all is an error.
+- Results: `run<NN>/<trial>/support/` (same file names as the finger), so finger and support never overwrite each other.
+- Parameters: `dic_params_support.txt` and `ncorr_params_support.txt` (same folder as the finger ones) are read on top of
+  the finger files, key by key; absent file = finger parameters. They are copied in the run trace like the others.
+- `--target finger` (default) is the unchanged behaviour. Same run number as a finger run is fine (separate folders).
+

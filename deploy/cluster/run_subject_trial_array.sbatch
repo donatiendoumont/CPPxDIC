@@ -62,6 +62,11 @@ WORKDIR="${WORKDIR:-$PWD}"                  # dir containing the CSV + *_params.
 DATA_DIR="${DATA_DIR:-}"                    # host input tree  -> /data   (container)
 OUTPUT_DIR="${OUTPUT_DIR:-}"                # host output tree -> /output (container)
 RUN_ID="${RUN_ID:-}"                        # run number 1..99 (required): results in run<NN>/
+TARGET="${TARGET:-finger}"                  # finger (default) or support (submit_csv.sh --target)
+TARGET_ARGS=()
+if [[ "${TARGET}" != "finger" ]]; then
+    TARGET_ARGS=(--target "${TARGET}")
+fi
 
 mkdir -p logs
 cd "${WORKDIR}"
@@ -95,7 +100,7 @@ if [[ -z "${RUN_ID}" ]]; then
 fi
 
 echo "Array task ${SLURM_ARRAY_TASK_ID} / job ${SLURM_ARRAY_JOB_ID}"
-echo "CSV=${SUBJECT_TRIAL_CSV} -> selecting data row ${SLURM_ARRAY_TASK_ID}, run ${RUN_ID}"
+echo "CSV=${SUBJECT_TRIAL_CSV} -> selecting data row ${SLURM_ARRAY_TASK_ID}, run ${RUN_ID}, target ${TARGET}"
 
 # cppxdic reads SLURM_ARRAY_TASK_ID itself, skips the header, and picks the Nth
 # (subject, trial) data row -- setting both subject and trial for this task.
@@ -103,7 +108,9 @@ if [[ -n "${SINGULARITY_IMAGE}" ]]; then
     echo "Image=${SINGULARITY_IMAGE}  Binds=${BIND_ARGS[*]:-none}"
     singularity exec ${BIND_ARGS[@]+"${BIND_ARGS[@]}"} \
         --env SLURM_ARRAY_TASK_ID="${SLURM_ARRAY_TASK_ID}" \
-        "${SINGULARITY_IMAGE}" cppxdic --subject-trial-csv "${SUBJECT_TRIAL_CSV}" --run "${RUN_ID}"
+        "${SINGULARITY_IMAGE}" cppxdic --subject-trial-csv "${SUBJECT_TRIAL_CSV}" --run "${RUN_ID}" \
+        ${TARGET_ARGS[@]+"${TARGET_ARGS[@]}"}
 else
-    "${CPPXDIC_BIN}" --subject-trial-csv "${SUBJECT_TRIAL_CSV}" --run "${RUN_ID}"
+    "${CPPXDIC_BIN}" --subject-trial-csv "${SUBJECT_TRIAL_CSV}" --run "${RUN_ID}" \
+        ${TARGET_ARGS[@]+"${TARGET_ARGS[@]}"}
 fi

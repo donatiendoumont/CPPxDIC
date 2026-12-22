@@ -6,7 +6,7 @@
 #   RUN_ID = the run number given with --run (exported; the sbatch passes it to cppxdic --run)
 # Resources (--cpus-per-task, --mem, --time) stay on YOUR sbatch line.
 # Results go to $OUTPUT_DIR/<subject>/<material>/run<NN>/<trial>/. A copy of the source CSV,
-# the staged CSV and configs/ is kept in each run<NN>/ folder (trace of the frames used).
+# the staged CSV and configs/ is kept, read-only, in each run<NN>/ folder (trace of the frames used).
 #
 # Steps: ${FRAME_SCRIPT}  <source csv>  ->  <csv>_staged.csv, then N = its rows.
 # FRAME_SCRIPT = the script that computes the frame window of each trial. It is set (full path)
@@ -41,6 +41,8 @@
 #             be set (by the project.env of the project)
 # 2026-12-11  --run <NN> (required): RUN_ID exported, trace of CSV + configs in each run<NN>/;
 #             --phase renamed --mov (frame scripts)
+# 2026-12-16  trace copies in run<NN>/ are read-only
+# 2026-12-18  REF_*.mat of the material folder copied (editable) into each run<NN>/
 # 2026-12-11  staged CSV may hold a 6th column ref_trial (reference trial per row, read by cppxdic)
 # =============================================================================
 
@@ -49,7 +51,7 @@ _sc_sourced=0
 [[ "${BASH_SOURCE[0]}" != "${0}" ]] && _sc_sourced=1
 
 _sc_main() {
-    local here csv staged n frame_script run="" a
+    local here csv staged n frame_script run="" target="" a
     local -a fargs=()
     here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -80,9 +82,15 @@ _sc_main() {
         case "${a}" in
             --run) run="${1:-}"; shift || true ;;
             --run=*) run="${a#--run=}" ;;
+            --target) target="${1:-}"; shift || true ;;
+            --target=*) target="${a#--target=}" ;;
             *) fargs+=("${a}") ;;
         esac
     done
+    if [[ -z "${target}" ]]; then target="finger"; fi
+    if [[ "${target}" != "finger" && "${target}" != "support" ]]; then
+        echo "ERROR: --target must be finger or support (got '${target}')" >&2; return 1
+    fi
     if [[ -z "${run}" ]]; then
         echo "ERROR: give the run number: source submit_csv.sh <csv> --run <NN>  (1-99; results in run<NN>/)" >&2; return 1
     fi
@@ -127,17 +135,30 @@ _sc_main() {
     for subj in "${subjects[@]}"; do
         dest="${OUTPUT_DIR}/${subj}/${material}/${rundir}"
         mkdir -p "${dest}/configs" || return 1
-        cp "${staged}" "${dest}/subject_trial_staged.csv" && cp "${csv}" "${dest}/subject_trial_source.csv" \
-            && cp "${CONFIG_DIR}"/*.txt "${dest}/configs/" || return 1
+        # read-only copies: editing them has no effect on the run (the job reads the originals).
+        # cp -f replaces them when the same run is submitted again.
+        cp -f "${staged}" "${dest}/subject_trial_staged.csv" && cp -f "${csv}" "${dest}/subject_trial_source.csv" \
+            && cp -f "${CONFIG_DIR}"/*.txt "${dest}/configs/" \
+            && chmod a-w "${dest}/subject_trial_staged.csv" "${dest}/subject_trial_source.csv" "${dest}"/configs/*.txt || return 1
+        # REF files: one editable copy per run (kept if already there, so your edits survive a
+        # resubmission). cppxdic reads these first, else those of the material folder.
+        local f
+        for f in "${OUTPUT_DIR}/${subj}/${material}"/REF_*.mat; do
+            [[ -e "${f}" ]] || continue
+            [[ -e "${dest}/$(basename "${f}")" ]] || cp "${f}" "${dest}/" || return 1
+            chmod u+w "${dest}/$(basename "${f}")"
+        done
         echo "Run trace: ${dest}"
     done
 
     CSV="${staged}"
     N="${n}"
     export RUN_ID="${run}"
+    export TARGET="${target}"
     echo "CSV=${CSV}"
     echo "N=${N}"
     echo "RUN_ID=${RUN_ID}  (results in ${rundir}/)"
+    echo "TARGET=${TARGET}  (support: REF_*_SUPPORT_* files, results in <trial>/support/)"
     return 0
 }
 

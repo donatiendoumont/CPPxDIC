@@ -106,6 +106,20 @@ bool Utils::checkCalibrationFiles(const Config& config) {
     }
 }
 
+// REF file of the run (copy made by submit_csv.sh, can be edited) if there is one,
+// else the one of the material folder (runs created before the copies existed).
+static Utils::RefFileInfo findRefFileRunFirst(const std::string& material_dir,
+                                              const std::string& run, std::string_view prefix,
+                                              const std::string& reftrial, int stereopair,
+                                              const std::string& extension) {
+    if (!run.empty()) {
+        const Utils::RefFileInfo r = Utils::findRefFile(material_dir + "/" + run, prefix,
+                                                        reftrial, stereopair, extension);
+        if (!r.path.empty()) return r;
+    }
+    return Utils::findRefFile(material_dir, prefix, reftrial, stereopair, extension);
+}
+
 // REF files of the reference trial, one per stereopair, named
 // REF_MASK_<ref>_fr<NNNN>_pair<k>.mat / REF_SEED_<ref>_fr<NNNN>_pair<k>.mat (2026-12-11).
 static bool checkRefFilesOfKind(const Config& config, std::string_view prefix,
@@ -118,7 +132,8 @@ static bool checkRefFilesOfKind(const Config& config, std::string_view prefix,
     for (int pair_i = 1; pair_i <= config.num_pair; ++pair_i) {
         Utils::RefFileInfo info;
         try {
-            info = Utils::findRefFile(dir, prefix, ref_trial_id_oss.str(), pair_i, ".mat");
+            info = findRefFileRunFirst(dir, Utils::runDirName(config.run_id), prefix,
+                                       ref_trial_id_oss.str(), pair_i, ".mat");
         } catch (const std::exception& e) {
             LOG_ERROR << e.what();
             return false;
@@ -470,9 +485,9 @@ bool Utils::loadROIFromMat(const Config& config, int trial, int stereopair,
     try {
         std::ostringstream reftrial;
         reftrial << std::setw(3) << std::setfill('0') << config.ref_trial_id;
-        const RefFileInfo ref = findRefFile(config.dic_path + "/" + config.subject_id + "/" +
-                                                config.material,
-                                            "REF_MASK_", reftrial.str(), stereopair, ".mat");
+        const RefFileInfo ref = findRefFileRunFirst(
+            config.dic_path + "/" + config.subject_id + "/" + config.material,
+            runDirName(config.run_id), "REF_MASK_", reftrial.str(), stereopair, ".mat");
         std::string mat_path = ref.path;
         if (mat_path.empty() || !fileExists(mat_path)) {
             roiJsonPath.clear();
@@ -545,9 +560,9 @@ bool Utils::loadSeedFromMat(const Config& config, int trial, int stereopair,
     try {
         std::ostringstream reftrial;
         reftrial << std::setw(3) << std::setfill('0') << config.ref_trial_id;
-        const RefFileInfo ref = findRefFile(config.dic_path + "/" + config.subject_id + "/" +
-                                                config.material,
-                                            "REF_SEED_", reftrial.str(), stereopair, ".mat");
+        const RefFileInfo ref = findRefFileRunFirst(
+            config.dic_path + "/" + config.subject_id + "/" + config.material,
+            runDirName(config.run_id), "REF_SEED_", reftrial.str(), stereopair, ".mat");
         std::string mat_path = ref.path;
         if (mat_path.empty() || !fileExists(mat_path)) {
             seedJsonPath.clear();
@@ -1235,8 +1250,10 @@ bool Utils::resolveRefFiles(cppxdic::BaseParameters& parameters, const std::stri
     const std::string dir = buildPath(parameters, true, false, false, false);
     RefFileInfo mask, seed;
     try {
-        mask = findRefFile(dir, "REF_MASK_", parameters.reftrial, parameters.stereopair, extension);
-        seed = findRefFile(dir, "REF_SEED_", parameters.reftrial, parameters.stereopair, extension);
+        mask = findRefFileRunFirst(dir, parameters.run, "REF_MASK_" + parameters.ref_tag,
+                                   parameters.reftrial, parameters.stereopair, extension);
+        seed = findRefFileRunFirst(dir, parameters.run, "REF_SEED_" + parameters.ref_tag,
+                                   parameters.reftrial, parameters.stereopair, extension);
     } catch (const std::exception& e) {
         LOG_ERROR << e.what();
         return false;
@@ -1248,10 +1265,12 @@ bool Utils::resolveRefFiles(cppxdic::BaseParameters& parameters, const std::stri
         return false;
     }
     parameters.roifile = mask.path.empty()
-                             ? likeRoiPath(dir, parameters.reftrial, -1, parameters.stereopair, extension)
+                             ? likeRoiOrSeedPath(dir, "REF_MASK_" + parameters.ref_tag, parameters.reftrial,
+                                                 -1, parameters.stereopair, extension)
                              : mask.path;
     parameters.seedfile = seed.path.empty()
-                              ? likeSeedPath(dir, parameters.reftrial, -1, parameters.stereopair, extension)
+                              ? likeRoiOrSeedPath(dir, "REF_SEED_" + parameters.ref_tag, parameters.reftrial,
+                                                  -1, parameters.stereopair, extension)
                               : seed.path;
     parameters.ref_frame = !mask.path.empty() ? mask.frame : seed.frame;
     return true;
@@ -1263,7 +1282,8 @@ std::string Utils::buildRoiOrSeedLikeFilePath(const cppxdic::BaseParameters& par
                                               const std::string& extension) {
     // The REF file actually present (any frame); a non-existing placeholder if none.
     const std::string dir = buildPath(parameters, true, false, false, false);
-    const RefFileInfo info = findRefFile(dir, prefix, reftrial, stereopair, extension);
+    const RefFileInfo info =
+        findRefFileRunFirst(dir, parameters.run, prefix, reftrial, stereopair, extension);
     if (!info.path.empty()) return info.path;
     return likeRoiOrSeedPath(dir, prefix, reftrial, -1, stereopair, extension);
 }
