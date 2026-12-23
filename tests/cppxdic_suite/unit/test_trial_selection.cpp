@@ -131,10 +131,16 @@ TEST(trial_selection, whitespace_crlf_comments_and_blank_lines) {
 TEST(trial_selection, invalid_windows_are_rejected) {
     CHECK_TRUE(parse_throws("subject,trial,start,end,jump\nS1,1,0,50,1\n"));    // start < 1
     CHECK_TRUE(parse_throws("subject,trial,start,end,jump\nS1,1,10,50,0\n"));   // jump < 1
-    CHECK_TRUE(parse_throws("subject,trial,start,end,jump\nS1,1,60,50,1\n"));   // end < start
     CHECK_TRUE(parse_throws("subject,trial,start,end,jump\nS1,1,10,-5,1\n"));   // end < 0
     CHECK_TRUE(parse_throws("subject,trial,start,end,jump\nS1,1,abc,50,1\n"));  // not a number
     CHECK_TRUE(parse_throws("subject,trial,start,end,jump\nS1,1,10x,50,1\n"));  // trailing junk
+}
+
+TEST(trial_selection, end_before_start_is_a_backward_window) {
+    auto rows = parse("subject,trial,start,end,jump\nS1,1,60,50,1\n");
+    REQUIRE_TRUE(rows.size() == 1);
+    CHECK_EQ(*rows[0].start, 60);
+    CHECK_EQ(*rows[0].end, 50);
 }
 
 TEST(trial_selection, missing_trial_field_is_rejected) {

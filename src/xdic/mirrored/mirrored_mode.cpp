@@ -226,6 +226,20 @@ bool importRawViewMirrored(const Config& config, int trial, const ViewInfo& view
                  << (view.half == MaskHalf::Left ? "L" : "R") << ") <- " << vid;
 
         const int total = static_cast<int>(cap.get(cv::CAP_PROP_FRAME_COUNT));
+        // frameStart > frameEnd: the window is tracked backwards. The first tracked frame
+        // stays frameStart; the frames are read in increasing order, then the list is reversed.
+        const bool backward = frameEnd > 0 && frameStart > frameEnd;
+        if (backward) {
+            if (frameStart > total) {
+                LOG_ERROR << "mirrored: backward window starts at frame " << frameStart
+                          << " but the video has " << total << " frames: " << vid;
+                return false;
+            }
+            const int jump = frameJump > 0 ? frameJump : 1;
+            const int last = std::max(1, frameEnd);
+            frameEnd = frameStart;
+            frameStart -= ((frameStart - last) / jump) * jump; // lowest frame reached
+        }
         if (frameEnd <= 0) frameEnd = total;
         frameStart = std::max(1, frameStart);
         frameEnd = std::min(frameEnd, total);
@@ -257,6 +271,7 @@ bool importRawViewMirrored(const Config& config, int trial, const ViewInfo& view
                     out_frames.push_back(fp.str());
                 }
                 if (!out_frames.empty()) {
+                    if (backward) std::reverse(out_frames.begin(), out_frames.end());
                     LOG_INFO << "  view " << view.view_nbr << ": reusing " << out_frames.size()
                              << " cached frames in " << view_dir;
                     return true;
@@ -297,6 +312,13 @@ bool importRawViewMirrored(const Config& config, int trial, const ViewInfo& view
         if (!out_frames.empty() && !eof) {
             std::ofstream marker(done_marker);
             marker << window_sig.str() << "\n";
+        }
+        if (backward) {
+            if (eof) { // the first tracked frame would be missing
+                LOG_ERROR << "mirrored: video ended before frame " << frameEnd << ": " << vid;
+                return false;
+            }
+            std::reverse(out_frames.begin(), out_frames.end());
         }
         return !out_frames.empty();
     } catch (const std::exception& e) {
@@ -819,7 +841,8 @@ bool processPair(const Config& config, int trial, const ViewPair& vp, int frameS
     //    one file per trial; pairs run one after the other, each rewrites the same values.
     {
         std::vector<int> idxframe;
-        for (int f = frameStart, k = 0; k < static_cast<int>(n); f += frameJump, ++k) {
+        const int step = (frameEnd > 0 && frameStart > frameEnd) ? -frameJump : frameJump;
+        for (int f = frameStart, k = 0; k < static_cast<int>(n); f += step, ++k) {
             idxframe.push_back(f);
         }
         cppxdic::MatWriter::writeTrialInfoFile(
@@ -953,6 +976,9 @@ bool run(const Config& config, const std::vector<int>& trials_in) {
     LOG_INFO << "Stereopairs: " << num_pair << ", cam_order: [" << order_str.str() << "]";
     LOG_INFO << "True FPS: " << true_fps << ", frames " << frameStart << ".." << frameEnd
              << " jump " << frameJump;
+    if (frameEnd > 0 && frameStart > frameEnd) {
+        LOG_WARN << "BACKWARD tracking: start > end, reference image = frame " << frameStart;
+    }
 
     // Trials: the CLI selection (--trial/--trials/...) when given, else the reference
     // trial only (single-trial entry, as in the MATLAB script).

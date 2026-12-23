@@ -118,7 +118,8 @@ inline std::optional<int> parseOptionalInt(const std::string& field, const std::
  * contain at least two comma-separated fields: subject, trial. Optional columns
  * 3-5 (start, end, jump) select the frame window of that trial; leave a field
  * empty to keep the dic_params.txt value. Optional column 6 (ref_trial) sets the
- * reference trial of that row (empty = ref_trial_id). Columns are positional; the header
+ * reference trial of that row (empty = ref_trial_id). end < start tracks the window
+ * backwards. Columns are positional; the header
  * names are not interpreted. No quote handling: save the CSV as plain text.
  */
 inline std::vector<SubjectTrial> readSubjectTrialCsv(const std::string& path) {
@@ -169,9 +170,7 @@ inline std::vector<SubjectTrial> readSubjectTrialCsv(const std::string& path) {
         if (row.end && *row.end < 0) {
             throw std::runtime_error("end must be >= 0 (0 = end of video) in line: " + line);
         }
-        if (row.start && row.end && *row.end > 0 && *row.end < *row.start) {
-            throw std::runtime_error("end < start in line: " + line);
-        }
+        // end < start is accepted: the window is then tracked backwards (mirrored mode).
         rows.push_back(row);
     }
     return rows;

@@ -68,3 +68,10 @@ source ~/CPPxDIC/deploy/cluster/submit_csv.sh $PROJECT_DIR/subject_trial.csv --r
   the finger files, key by key; absent file = finger parameters. They are copied in the run trace like the others.
 - `--target finger` (default) is the unchanged behaviour. Same run number as a finger run is fine (separate folders).
 
+### Backward tracking
+
+If `idx_frame_start` is larger than `idx_frame_end` (e.g. 150 and 1), the frames are tracked
+in reverse: frame 150 is the reference image (the REF ROI/seed are matched onto it), then
+149, ..., 1. Results are indexed in tracking order and `idxframe` in `dic_info_data.mat`
+decreases. Displacements and strains are relative to the first tracked frame (150).
+`frame_jump` stays positive.
